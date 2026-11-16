@@ -1,0 +1,2 @@
+/** Hooks client réutilisables. */
+export {};
