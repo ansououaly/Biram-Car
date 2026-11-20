@@ -1,0 +1,31 @@
+const NOTICES: Record<string, string> = {
+  created: "Enregistrement ajouté.",
+  published: "Véhicule publié.",
+  unpublished: "Véhicule retiré du catalogue.",
+  saved: "Modification enregistrée.",
+  conflict: "Ces dates chevauchent une location déjà confirmée.",
+  photo: "Le véhicule est enregistré, mais au moins une photo n'a pas été stockée.",
+  photos: "Photos ajoutées.",
+  cover: "Photo de couverture mise à jour.",
+  "photo-removed": "Photo retirée.",
+  deleted: "Véhicule supprimé.",
+  blocked: "Ce véhicule est lié à une demande. Retirez d'abord les demandes associées.",
+  storage: "Le véhicule est enregistré. Le bucket vehicle-images est absent dans Supabase Storage.",
+  forbidden: "Action non autorisée.",
+  failed: "L'enregistrement n'a pas abouti.",
+  partial: "La vente est enregistrée, mais la disponibilité du véhicule n'a pas changé.",
+};
+
+export function noticeMessage(value: string | string[] | undefined) {
+  const code = Array.isArray(value) ? value[0] : value;
+
+  if (!code) {
+    return undefined;
+  }
+
+  return NOTICES[code];
+}
+
+export function firstParam(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}

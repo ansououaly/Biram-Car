@@ -29,6 +29,11 @@ export function SiteFooter({ site }: { site: PublicSiteConfig }) {
                 </Link>
               </li>
             ))}
+            <li>
+              <Link href="/admin" className="text-primary-foreground/80 hover:text-white">
+                Espace équipe
+              </Link>
+            </li>
           </ul>
         </div>
         <div>

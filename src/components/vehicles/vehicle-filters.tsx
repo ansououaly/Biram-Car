@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -26,10 +27,31 @@ export function VehicleFilterForm({
   options: FilterOptions;
   showOffer: boolean;
 }) {
+  const router = useRouter();
   const active = filtersToSearchParams(filters, showOffer).size > 0;
 
+  function submitFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const params = new URLSearchParams();
+
+    for (const [key, value] of data.entries()) {
+      if (typeof value === "string" && value.trim() !== "") {
+        params.set(key, value.trim());
+      }
+    }
+
+    const query = params.toString();
+    router.push(query ? `${action}?${query}` : action);
+  }
+
   return (
-    <form action={action} className="grid gap-4" onSubmit={omitEmptyFields}>
+    <form
+      key={filtersToSearchParams(filters, showOffer).toString()}
+      action={action}
+      className="grid gap-4"
+      onSubmit={submitFilters}
+    >
       <div className="grid gap-3 md:grid-cols-[1fr_12rem_auto] md:items-end">
         <label className="grid gap-2 text-sm font-medium">
           Marque ou modèle
@@ -119,17 +141,6 @@ export function VehicleFilterForm({
       ) : null}
     </form>
   );
-}
-
-function omitEmptyFields(event: FormEvent<HTMLFormElement>) {
-  for (const element of event.currentTarget.elements) {
-    if (
-      (element instanceof HTMLInputElement || element instanceof HTMLSelectElement) &&
-      element.value === ""
-    ) {
-      element.disabled = true;
-    }
-  }
 }
 
 function SelectField({

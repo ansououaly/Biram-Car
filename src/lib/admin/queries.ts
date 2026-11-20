@@ -1,0 +1,942 @@
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { VEHICLE_IMAGE_BUCKET } from "@/lib/vehicles/queries";
+import type {
+  AppSettings,
+  DashboardStats,
+  ExpenseCategory,
+  MonthlyRevenuePoint,
+  OfferType,
+  PaymentKind,
+  PaymentStatus,
+  RentalStatus,
+  SaleStatus,
+  Transmission,
+  Vehicle,
+  VehicleAvailability,
+} from "@/types/domain";
+
+const READ_ERROR = "Les données n'ont pas pu être lues.";
+const LIST_LIMIT = 100;
+
+export type AdminList<T> = {
+  ok: true;
+  rows: T[];
+  total: number;
+} | {
+  ok: false;
+  message: string;
+};
+
+type StaffClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+
+function asNumber(value: unknown) {
+  const number = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(number) ? number : 0;
+}
+
+export async function getDashboardOverview(): Promise<
+  | { ok: true; stats: DashboardStats; months: MonthlyRevenuePoint[] }
+  | { ok: false; message: string }
+> {
+  const supabase = await createSupabaseServerClient();
+  const [statsResult, monthsResult] = await Promise.all([
+    supabase.from("dashboard_stats").select("*").maybeSingle(),
+    supabase
+      .from("monthly_revenue")
+      .select("month, rental_revenue, sale_revenue")
+      .order("month", { ascending: true }),
+  ]);
+
+  if (statsResult.error || monthsResult.error || !statsResult.data) {
+    return { ok: false, message: "Les indicateurs n'ont pas pu être calculés." };
+  }
+
+  const stats = statsResult.data;
+
+  return {
+    ok: true,
+    stats: {
+      total_vehicles: asNumber(stats.total_vehicles),
+      available_vehicles: asNumber(stats.available_vehicles),
+      rented_vehicles: asNumber(stats.rented_vehicles),
+      sold_vehicles: asNumber(stats.sold_vehicles),
+      pending_rentals: asNumber(stats.pending_rentals),
+      rental_revenue: asNumber(stats.rental_revenue),
+      sale_revenue: asNumber(stats.sale_revenue),
+      total_expenses: asNumber(stats.total_expenses),
+      estimated_profit: asNumber(stats.estimated_profit),
+    },
+    months: (monthsResult.data ?? []).map((point) => ({
+      month: point.month,
+      rental_revenue: asNumber(point.rental_revenue),
+      sale_revenue: asNumber(point.sale_revenue),
+    })),
+  };
+}
+
+export type AdminVehicleRow = {
+  id: string;
+  brand: string;
+  model: string;
+  year: number;
+  category: string;
+  offer_type: OfferType;
+  availability: VehicleAvailability;
+  rental_price_per_day: number | null;
+  sale_price: number | null;
+  published: boolean;
+};
+
+export type AdminVehicleFilters = {
+  query?: string;
+  category?: string;
+  offer?: OfferType;
+  transmission?: Transmission;
+  availability?: VehicleAvailability;
+  published?: boolean;
+};
+
+export async function listAdminVehicles(
+  filters: AdminVehicleFilters = {},
+): Promise<AdminList<AdminVehicleRow>> {
+  const supabase = await createSupabaseServerClient();
+  let request = supabase
+    .from("vehicles")
+    .select(
+      "id, brand, model, year, category, offer_type, availability, rental_price_per_day, sale_price, published",
+      { count: "exact" },
+    );
+
+  const query = sanitizeSearch(filters.query ?? "");
+
+  if (query) {
+    request = request.or(`brand.ilike.%${query}%,model.ilike.%${query}%`);
+  }
+
+  const category = sanitizeSearch(filters.category ?? "");
+
+  if (category) {
+    request = request.ilike("category", `%${category}%`);
+  }
+
+  if (filters.offer) {
+    request = request.eq("offer_type", filters.offer);
+  }
+
+  if (filters.transmission) {
+    request = request.eq("transmission", filters.transmission);
+  }
+
+  if (filters.availability) {
+    request = request.eq("availability", filters.availability);
+  }
+
+  if (filters.published !== undefined) {
+    request = request.eq("published", filters.published);
+  }
+
+  const { data, error, count } = await request
+    .order("created_at", { ascending: false })
+    .limit(LIST_LIMIT);
+
+  if (error || !data) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  return { ok: true, rows: data, total: count ?? data.length };
+}
+
+export type AdminVehicleImage = {
+  id: string;
+  url: string;
+  isCover: boolean;
+  sortOrder: number;
+};
+
+export async function getAdminVehicle(id: string): Promise<
+  | { ok: true; vehicle: Vehicle; images: AdminVehicleImage[] }
+  | { ok: false; status: "missing" | "unavailable" }
+> {
+  if (!isUuid(id)) {
+    return { ok: false, status: "missing" };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.from("vehicles").select("*").eq("id", id).maybeSingle();
+
+  if (error) {
+    return { ok: false, status: "unavailable" };
+  }
+
+  if (!data) {
+    return { ok: false, status: "missing" };
+  }
+
+  const imagesResult = await supabase
+    .from("vehicle_images")
+    .select("id, storage_path, is_cover, sort_order")
+    .eq("vehicle_id", id)
+    .order("sort_order", { ascending: true });
+
+  if (imagesResult.error) {
+    return { ok: false, status: "unavailable" };
+  }
+
+  return {
+    ok: true,
+    vehicle: data,
+    images: (imagesResult.data ?? []).map((image) => ({
+      id: image.id,
+      url: imageUrl(supabase, image.storage_path),
+      isCover: image.is_cover,
+      sortOrder: image.sort_order,
+    })),
+  };
+}
+
+function imageUrl(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  path: string,
+) {
+  if (path.startsWith("http://") || path.startsWith("https://")) {
+    return path;
+  }
+
+  return supabase.storage.from(VEHICLE_IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+function sanitizeSearch(value: string) {
+  return value.replace(/[%_,()*\\]/g, " ").trim().slice(0, 60);
+}
+
+async function matchingPartyIds(supabase: StaffClient, query: string) {
+  const [customers, vehicles] = await Promise.all([
+    supabase
+      .from("customers")
+      .select("id")
+      .or(`full_name.ilike.%${query}%,email.ilike.%${query}%,phone.ilike.%${query}%`)
+      .limit(100),
+    supabase.from("vehicles").select("id").or(`brand.ilike.%${query}%,model.ilike.%${query}%`).limit(100),
+  ]);
+
+  if (customers.error || vehicles.error || !customers.data || !vehicles.data) {
+    return null;
+  }
+
+  return {
+    customerIds: customers.data.map((row) => row.id),
+    vehicleIds: vehicles.data.map((row) => row.id),
+  };
+}
+
+function isUuid(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+export type AdminRentalRow = {
+  id: string;
+  vehicleId: string;
+  customerId: string;
+  vehicle: string;
+  customer: string;
+  startDate: string;
+  endDate: string;
+  status: RentalStatus;
+  createdAt: string;
+};
+
+export type AdminRentalFilters = {
+  query?: string;
+  status?: RentalStatus;
+  from?: string;
+  to?: string;
+};
+
+export async function listAdminRentals(filters: AdminRentalFilters = {}): Promise<AdminList<AdminRentalRow>> {
+  const supabase = await createSupabaseServerClient();
+  let request = supabase
+    .from("rental_requests")
+    .select("id, vehicle_id, customer_id, start_date, end_date, status, created_at", { count: "exact" });
+
+  if (filters.status) {
+    request = request.eq("status", filters.status);
+  }
+
+  if (filters.from) {
+    request = request.gte("end_date", filters.from);
+  }
+
+  if (filters.to) {
+    request = request.lte("start_date", filters.to);
+  }
+
+  const query = sanitizeSearch(filters.query ?? "");
+
+  if (query) {
+    const parties = await matchingPartyIds(supabase, query);
+
+    if (!parties) {
+      return { ok: false, message: READ_ERROR };
+    }
+
+    if (parties.customerIds.length === 0 && parties.vehicleIds.length === 0) {
+      return { ok: true, rows: [], total: 0 };
+    }
+
+    const clauses = [
+      parties.customerIds.length > 0 ? `customer_id.in.(${parties.customerIds.join(",")})` : "",
+      parties.vehicleIds.length > 0 ? `vehicle_id.in.(${parties.vehicleIds.join(",")})` : "",
+    ].filter(Boolean);
+
+    request = request.or(clauses.join(","));
+  }
+
+  const { data, error, count } = await request.order("created_at", { ascending: false }).limit(LIST_LIMIT);
+
+  if (error || !data) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  const names = await relatedNames(
+    supabase,
+    data.map((row) => row.vehicle_id),
+    data.map((row) => row.customer_id),
+  );
+
+  if (!names) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  return {
+    ok: true,
+    total: count ?? data.length,
+    rows: data.map((row) => ({
+      id: row.id,
+      vehicleId: row.vehicle_id,
+      customerId: row.customer_id,
+      vehicle: names.vehicles.get(row.vehicle_id) ?? "Véhicule inconnu",
+      customer: names.customers.get(row.customer_id) ?? "Client inconnu",
+      startDate: row.start_date,
+      endDate: row.end_date,
+      status: row.status,
+      createdAt: row.created_at,
+    })),
+  };
+}
+
+export type RentalCounts = {
+  total: number;
+  pending: number;
+  confirmed: number;
+  inProgress: number;
+  completed: number;
+  cancelled: number;
+};
+
+export async function getRentalCounts(): Promise<{ ok: true; counts: RentalCounts } | { ok: false; message: string }> {
+  const supabase = await createSupabaseServerClient();
+  const statuses = ["pending", "confirmed", "in_progress", "completed", "cancelled"] as const;
+  const results = await Promise.all(
+    statuses.map((status) =>
+      supabase.from("rental_requests").select("id", { count: "exact", head: true }).eq("status", status),
+    ),
+  );
+
+  if (results.some((result) => result.error || result.count === null)) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  const [pending, confirmed, inProgress, completed, cancelled] = results.map((result) => result.count ?? 0);
+
+  return {
+    ok: true,
+    counts: {
+      total: pending + confirmed + inProgress + completed + cancelled,
+      pending,
+      confirmed,
+      inProgress,
+      completed,
+      cancelled,
+    },
+  };
+}
+
+export type AdminReservationDetail = {
+  id: string;
+  status: RentalStatus;
+  startDate: string;
+  endDate: string;
+  message: string | null;
+  createdAt: string;
+  vehicleId: string;
+  vehicle: string;
+  customerId: string;
+  customer: string;
+  email: string;
+  phone: string;
+};
+
+export async function getAdminReservation(id: string): Promise<
+  | { ok: true; reservation: AdminReservationDetail }
+  | { ok: false; status: "missing" | "unavailable" }
+> {
+  if (!isUuid(id)) {
+    return { ok: false, status: "missing" };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("rental_requests")
+    .select("id, vehicle_id, customer_id, start_date, end_date, status, message, created_at")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) {
+    return { ok: false, status: "unavailable" };
+  }
+
+  if (!data) {
+    return { ok: false, status: "missing" };
+  }
+
+  const [vehicle, customer] = await Promise.all([
+    supabase.from("vehicles").select("brand, model").eq("id", data.vehicle_id).maybeSingle(),
+    supabase.from("customers").select("full_name, email, phone").eq("id", data.customer_id).maybeSingle(),
+  ]);
+
+  if (vehicle.error || customer.error || !customer.data) {
+    return { ok: false, status: "unavailable" };
+  }
+
+  return {
+    ok: true,
+    reservation: {
+      id: data.id,
+      status: data.status,
+      startDate: data.start_date,
+      endDate: data.end_date,
+      message: data.message,
+      createdAt: data.created_at,
+      vehicleId: data.vehicle_id,
+      vehicle: vehicle.data ? `${vehicle.data.brand} ${vehicle.data.model}` : "Véhicule inconnu",
+      customerId: data.customer_id,
+      customer: customer.data.full_name,
+      email: customer.data.email,
+      phone: customer.data.phone,
+    },
+  };
+}
+
+export type AdminCustomerDetail = {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  createdAt: string;
+  reservations: AdminRentalRow[];
+};
+
+export async function getAdminCustomer(id: string): Promise<
+  | { ok: true; customer: AdminCustomerDetail }
+  | { ok: false; status: "missing" | "unavailable" }
+> {
+  if (!isUuid(id)) {
+    return { ok: false, status: "missing" };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("customers")
+    .select("id, full_name, email, phone, created_at")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) {
+    return { ok: false, status: "unavailable" };
+  }
+
+  if (!data) {
+    return { ok: false, status: "missing" };
+  }
+
+  const history = await supabase
+    .from("rental_requests")
+    .select("id, vehicle_id, customer_id, start_date, end_date, status, created_at")
+    .eq("customer_id", data.id)
+    .order("created_at", { ascending: false })
+    .limit(LIST_LIMIT);
+
+  if (history.error || !history.data) {
+    return { ok: false, status: "unavailable" };
+  }
+
+  const names = await vehicleNameMap(
+    supabase,
+    history.data.map((row) => row.vehicle_id),
+  );
+
+  if (!names) {
+    return { ok: false, status: "unavailable" };
+  }
+
+  return {
+    ok: true,
+    customer: {
+      id: data.id,
+      fullName: data.full_name,
+      email: data.email,
+      phone: data.phone,
+      createdAt: data.created_at,
+      reservations: history.data.map((row) => ({
+        id: row.id,
+        vehicleId: row.vehicle_id,
+        customerId: row.customer_id,
+        vehicle: names.get(row.vehicle_id) ?? "Véhicule inconnu",
+        customer: data.full_name,
+        startDate: row.start_date,
+        endDate: row.end_date,
+        status: row.status,
+        createdAt: row.created_at,
+      })),
+    },
+  };
+}
+
+export type AdminSaleRow = {
+  id: string;
+  vehicle: string;
+  customer: string;
+  status: SaleStatus;
+};
+
+export async function listAdminSales(): Promise<AdminList<AdminSaleRow>> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error, count } = await supabase
+    .from("sale_inquiries")
+    .select("id, vehicle_id, customer_id, status", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .limit(LIST_LIMIT);
+
+  if (error || !data) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  const names = await relatedNames(
+    supabase,
+    data.map((row) => row.vehicle_id),
+    data.map((row) => row.customer_id),
+  );
+
+  if (!names) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  return {
+    ok: true,
+    total: count ?? data.length,
+    rows: data.map((row) => ({
+      id: row.id,
+      vehicle: names.vehicles.get(row.vehicle_id) ?? "Véhicule inconnu",
+      customer: names.customers.get(row.customer_id) ?? "Client inconnu",
+      status: row.status,
+    })),
+  };
+}
+
+export type AdminCustomerRow = {
+  id: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  created_at: string;
+};
+
+export async function listAdminCustomers(query = ""): Promise<AdminList<AdminCustomerRow>> {
+  const supabase = await createSupabaseServerClient();
+  let request = supabase.from("customers").select("id, full_name, email, phone, created_at", { count: "exact" });
+  const search = sanitizeSearch(query);
+
+  if (search) {
+    request = request.or(`full_name.ilike.%${search}%,email.ilike.%${search}%,phone.ilike.%${search}%`);
+  }
+
+  const { data, error, count } = await request.order("created_at", { ascending: false }).limit(LIST_LIMIT);
+
+  if (error || !data) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  return { ok: true, rows: data, total: count ?? data.length };
+}
+
+export type AdminPaymentRow = {
+  id: string;
+  kind: PaymentKind;
+  amount: number;
+  status: PaymentStatus;
+  paid_at: string | null;
+  created_at: string;
+};
+
+export async function listAdminPayments(): Promise<AdminList<AdminPaymentRow>> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error, count } = await supabase
+    .from("payments")
+    .select("id, kind, amount, status, paid_at, created_at", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .limit(LIST_LIMIT);
+
+  if (error || !data) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  return { ok: true, rows: data, total: count ?? data.length };
+}
+
+export type AdminExpenseRow = {
+  id: string;
+  category: ExpenseCategory;
+  amount: number;
+  label: string;
+  spent_at: string;
+  vehicle: string | null;
+};
+
+export async function listAdminExpenses(): Promise<AdminList<AdminExpenseRow>> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error, count } = await supabase
+    .from("expenses")
+    .select("id, category, amount, label, spent_at, vehicle_id", { count: "exact" })
+    .order("spent_at", { ascending: false })
+    .limit(LIST_LIMIT);
+
+  if (error || !data) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  const vehicleIds = data.flatMap((row) => (row.vehicle_id ? [row.vehicle_id] : []));
+  const vehicles = await vehicleNameMap(supabase, vehicleIds);
+
+  if (!vehicles) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  return {
+    ok: true,
+    total: count ?? data.length,
+    rows: data.map((row) => ({
+      id: row.id,
+      category: row.category,
+      amount: row.amount,
+      label: row.label,
+      spent_at: row.spent_at,
+      vehicle: row.vehicle_id ? (vehicles.get(row.vehicle_id) ?? "Véhicule inconnu") : null,
+    })),
+  };
+}
+
+export type AdminMaintenanceRow = {
+  id: string;
+  vehicle: string;
+  title: string;
+  cost: number | null;
+  performed_at: string;
+};
+
+export async function listAdminMaintenance(): Promise<AdminList<AdminMaintenanceRow>> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error, count } = await supabase
+    .from("maintenance_records")
+    .select("id, vehicle_id, title, cost, performed_at", { count: "exact" })
+    .order("performed_at", { ascending: false })
+    .limit(LIST_LIMIT);
+
+  if (error || !data) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  const vehicles = await vehicleNameMap(
+    supabase,
+    data.map((row) => row.vehicle_id),
+  );
+
+  if (!vehicles) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  return {
+    ok: true,
+    total: count ?? data.length,
+    rows: data.map((row) => ({
+      id: row.id,
+      vehicle: vehicles.get(row.vehicle_id) ?? "Véhicule inconnu",
+      title: row.title,
+      cost: row.cost,
+      performed_at: row.performed_at,
+    })),
+  };
+}
+
+export type AdminUserRow = {
+  id: string;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  role: "admin" | "agent";
+  created_at: string;
+};
+
+export async function listAdminUsers(): Promise<AdminList<AdminUserRow>> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error, count } = await supabase
+    .from("profiles")
+    .select("id, full_name, email, phone, role, created_at", { count: "exact" })
+    .order("created_at", { ascending: true })
+    .limit(LIST_LIMIT);
+
+  if (error || !data) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  return { ok: true, rows: data, total: count ?? data.length };
+}
+
+export async function getAppSettings(): Promise<
+  | { ok: true; settings: AppSettings | null }
+  | { ok: false; message: string }
+> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("app_settings")
+    .select("id, company_name, phone, email, whatsapp, address, about, updated_at")
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  return { ok: true, settings: data };
+}
+
+export type ReservationPulse = {
+  active: number;
+  pending: number;
+  departuresToday: number;
+  returnsToday: number;
+};
+
+export async function getReservationPulse(
+  today: string,
+): Promise<{ ok: true; pulse: ReservationPulse } | { ok: false; message: string }> {
+  const supabase = await createSupabaseServerClient();
+  const [active, pending, departures, returns] = await Promise.all([
+    supabase
+      .from("rental_requests")
+      .select("id", { count: "exact", head: true })
+      .in("status", ["confirmed", "in_progress"]),
+    supabase.from("rental_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
+    supabase
+      .from("rental_requests")
+      .select("id", { count: "exact", head: true })
+      .eq("start_date", today)
+      .neq("status", "cancelled"),
+    supabase
+      .from("rental_requests")
+      .select("id", { count: "exact", head: true })
+      .eq("end_date", today)
+      .neq("status", "cancelled"),
+  ]);
+
+  if ([active, pending, departures, returns].some((result) => result.error || result.count === null)) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  return {
+    ok: true,
+    pulse: {
+      active: active.count ?? 0,
+      pending: pending.count ?? 0,
+      departuresToday: departures.count ?? 0,
+      returnsToday: returns.count ?? 0,
+    },
+  };
+}
+
+export type FleetVehicle = {
+  id: string;
+  name: string;
+  detail: string;
+};
+
+export type FleetBooking = {
+  id: string;
+  vehicleId: string;
+  customer: string;
+  reference: string;
+  startDate: string;
+  endDate: string;
+  status: RentalStatus;
+};
+
+export async function getFleetCalendar(
+  monthStart: string,
+  monthEnd: string,
+): Promise<{ ok: true; vehicles: FleetVehicle[]; bookings: FleetBooking[]; truncated: boolean } | { ok: false; message: string }> {
+  const supabase = await createSupabaseServerClient();
+  const [fleet, bookings] = await Promise.all([
+    supabase
+      .from("vehicles")
+      .select("id, brand, model, year, category, offer_type")
+      .in("offer_type", ["rental", "both"])
+      .order("brand", { ascending: true })
+      .order("model", { ascending: true })
+      .limit(300),
+    supabase
+      .from("rental_requests")
+      .select("id, vehicle_id, customer_id, start_date, end_date, status", { count: "exact" })
+      .gte("end_date", monthStart)
+      .lte("start_date", monthEnd)
+      .order("start_date", { ascending: true })
+      .limit(500),
+  ]);
+
+  if (fleet.error || !fleet.data || bookings.error || !bookings.data) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  const known = new Set(fleet.data.map((vehicle) => vehicle.id));
+  const missingIds = [...new Set(bookings.data.map((row) => row.vehicle_id).filter((id) => !known.has(id)))];
+  let extra: typeof fleet.data = [];
+
+  if (missingIds.length > 0) {
+    const extraResult = await supabase
+      .from("vehicles")
+      .select("id, brand, model, year, category, offer_type")
+      .in("id", missingIds);
+
+    if (extraResult.error || !extraResult.data) {
+      return { ok: false, message: READ_ERROR };
+    }
+
+    extra = extraResult.data;
+  }
+
+  const names = await customerNameMap(
+    supabase,
+    bookings.data.map((row) => row.customer_id),
+  );
+
+  if (!names) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  const vehicles = [...fleet.data, ...extra]
+    .map((vehicle) => ({
+      id: vehicle.id,
+      name: `${vehicle.brand} ${vehicle.model}`,
+      detail: `${vehicle.year} · ${vehicle.category}`,
+    }))
+    .sort((left, right) => left.name.localeCompare(right.name, "fr"));
+
+  return {
+    ok: true,
+    truncated: (bookings.count ?? bookings.data.length) > bookings.data.length,
+    vehicles,
+    bookings: bookings.data.map((row) => ({
+      id: row.id,
+      vehicleId: row.vehicle_id,
+      customer: names.get(row.customer_id) ?? "Client inconnu",
+      reference: row.id.slice(0, 8).toUpperCase(),
+      startDate: row.start_date,
+      endDate: row.end_date,
+      status: row.status,
+    })),
+  };
+}
+
+export type RentalVehicleOption = {
+  id: string;
+  label: string;
+};
+
+export async function listRentalVehicleOptions(): Promise<
+  { ok: true; vehicles: RentalVehicleOption[] } | { ok: false; message: string }
+> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("vehicles")
+    .select("id, brand, model, year, offer_type, availability")
+    .in("offer_type", ["rental", "both"])
+    .order("brand", { ascending: true })
+    .limit(300);
+
+  if (error || !data) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  return {
+    ok: true,
+    vehicles: data
+      .filter((vehicle) => vehicle.availability !== "sold" && vehicle.availability !== "unavailable")
+      .map((vehicle) => ({
+        id: vehicle.id,
+        label: `${vehicle.brand} ${vehicle.model} · ${vehicle.year}`,
+      })),
+  };
+}
+
+async function relatedNames(supabase: StaffClient, vehicleIds: string[], customerIds: string[]) {
+  const [vehicles, customers] = await Promise.all([
+    vehicleNameMap(supabase, vehicleIds),
+    customerNameMap(supabase, customerIds),
+  ]);
+
+  if (!vehicles || !customers) {
+    return null;
+  }
+
+  return { vehicles, customers };
+}
+
+async function vehicleNameMap(supabase: StaffClient, ids: string[]) {
+  const unique = [...new Set(ids)];
+  const map = new Map<string, string>();
+
+  if (unique.length === 0) {
+    return map;
+  }
+
+  const { data, error } = await supabase.from("vehicles").select("id, brand, model").in("id", unique);
+
+  if (error || !data) {
+    return null;
+  }
+
+  for (const row of data) {
+    map.set(row.id, `${row.brand} ${row.model}`);
+  }
+
+  return map;
+}
+
+async function customerNameMap(supabase: StaffClient, ids: string[]) {
+  const unique = [...new Set(ids)];
+  const map = new Map<string, string>();
+
+  if (unique.length === 0) {
+    return map;
+  }
+
+  const { data, error } = await supabase.from("customers").select("id, full_name").in("id", unique);
+
+  if (error || !data) {
+    return null;
+  }
+
+  for (const row of data) {
+    map.set(row.id, row.full_name);
+  }
+
+  return map;
+}

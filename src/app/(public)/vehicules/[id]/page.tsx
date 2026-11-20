@@ -123,7 +123,12 @@ async function VehicleDetail({ params }: VehiclePageProps) {
           La demande est enregistrée en attente. L’équipe confirme la location ou recontacte pour
           l’achat.
         </p>
-        <VehicleRequestForm vehicleId={vehicle.id} offerType={vehicle.offer_type} />
+        <VehicleRequestForm
+          vehicleId={vehicle.id}
+          offerType={vehicle.offer_type}
+          vehicleName={`${vehicle.brand} ${vehicle.model}`}
+          dailyPrice={vehicle.rental_price_per_day}
+        />
       </aside>
     </article>
   );

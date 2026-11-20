@@ -94,6 +94,8 @@ export async function sendVehicleRequest(
       };
     case "missing_vehicle":
       return { status: "error", message: "Ce véhicule n'est plus disponible." };
+    case "invalid":
+      return { status: "error", message: "Vérifiez les informations de la demande." };
     default:
       return { status: "error", message: "La demande n'a pas pu être enregistrée." };
   }
