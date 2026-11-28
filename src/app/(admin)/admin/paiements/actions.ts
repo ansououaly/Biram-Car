@@ -30,14 +30,33 @@ export async function createPayment(
   }
 
   const payment = parsed.data;
+  const rentalId = payment.rentalRequestId || null;
+  const saleId = payment.saleInquiryId || null;
+
+  if (rentalId) {
+    const rental = await access.supabase.from("rental_requests").select("id").eq("id", rentalId).maybeSingle();
+
+    if (rental.error || !rental.data) {
+      return { status: "error", message: "La location liée est introuvable." };
+    }
+  }
+
+  if (saleId) {
+    const sale = await access.supabase.from("sale_inquiries").select("id").eq("id", saleId).maybeSingle();
+
+    if (sale.error || !sale.data) {
+      return { status: "error", message: "La vente liée est introuvable." };
+    }
+  }
+
   const paidAt = payment.paidAt || (payment.status === "paid" ? new Date().toISOString() : null);
   const { error } = await access.supabase.from("payments").insert({
     kind: payment.kind,
     amount: Number(payment.amount),
     status: payment.status,
     paid_at: paidAt || null,
-    rental_request_id: payment.rentalRequestId || null,
-    sale_inquiry_id: payment.saleInquiryId || null,
+    rental_request_id: rentalId,
+    sale_inquiry_id: saleId,
   });
 
   if (error) {

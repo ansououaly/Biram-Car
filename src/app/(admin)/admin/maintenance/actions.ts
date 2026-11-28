@@ -41,6 +41,22 @@ export async function createMaintenance(
     return { status: "error", message: "L'intervention n'a pas pu être enregistrée." };
   }
 
+  if (record.cost) {
+    const expense = await access.supabase.from("expenses").insert({
+      category: "maintenance",
+      amount: Number(record.cost),
+      label: record.title,
+      spent_at: record.performedAt,
+      vehicle_id: record.vehicleId,
+    });
+
+    if (expense.error) {
+      revalidateAdmin("/admin/maintenance");
+      redirect("/admin/maintenance?notice=maintenance-cost");
+    }
+  }
+
   revalidateAdmin("/admin/maintenance");
+  revalidateAdmin("/admin/depenses");
   redirect("/admin/maintenance?notice=created");
 }

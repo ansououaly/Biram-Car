@@ -32,7 +32,7 @@ async function SettingsPanel({ searchParams }: { searchParams: SearchParams }) {
   return (
     <ModuleFrame
       title="Paramètres"
-      description="Fiche entreprise enregistrée en base. Les coordonnées du site public viennent encore des variables d'environnement."
+      description="Fiche entreprise. Le nom, le téléphone, l'e-mail, l'adresse et WhatsApp renseignés ici s'affichent sur le site public."
     >
       {notice ? <QueryMessage message={notice} /> : null}
       {!result.ok ? <QueryMessage message={result.message} /> : null}

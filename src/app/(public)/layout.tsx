@@ -4,10 +4,10 @@ import Link from "next/link";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { WhatsappButton } from "@/components/layout/whatsapp-button";
-import { getPublicSiteConfig, type PublicSiteConfig } from "@/lib/site";
+import { getEnvSiteConfig, getPublicSiteConfig, type PublicSiteConfig } from "@/lib/site";
 
 export default function PublicLayout({ children }: { children: React.ReactNode }) {
-  const site = getPublicSiteConfig();
+  const fallback = getEnvSiteConfig();
 
   return (
     <>
@@ -17,9 +17,19 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
       >
         Aller au contenu
       </a>
-      <Suspense fallback={<HeaderFallback site={site} />}>
-        <SiteHeader site={site} />
+      <Suspense fallback={<HeaderFallback site={fallback} />}>
+        <PublicFrame>{children}</PublicFrame>
       </Suspense>
+    </>
+  );
+}
+
+async function PublicFrame({ children }: { children: React.ReactNode }) {
+  const site = await getPublicSiteConfig();
+
+  return (
+    <>
+      <SiteHeader site={site} />
       <main id="contenu" className="flex-1">
         {children}
       </main>

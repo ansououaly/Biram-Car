@@ -8,6 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { VehicleResults } from "@/components/vehicles/vehicle-results";
 import { VehicleSearchForm } from "@/components/vehicles/vehicle-search-form";
 import { VehicleGridSkeleton } from "@/components/vehicles/vehicle-card";
+import { getPublicSiteConfig } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 export default function HomePage() {
@@ -93,17 +94,9 @@ export default function HomePage() {
       </section>
 
       <section className="mx-auto grid max-w-6xl gap-10 px-4 py-16 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
-        <div>
-          <h2 className="text-3xl text-primary">L’entreprise</h2>
-          <p className="mt-4 text-muted-foreground">
-            Biram Car présente des véhicules disponibles à la location et à la vente. Vous
-            choisissez un modèle, lisez ses caractéristiques, puis transmettez une demande.
-            Un administrateur confirme la location ou suit la vente.
-          </p>
-          <p className="mt-4 text-muted-foreground">
-            Les prix, la disponibilité et les photos sont ceux du catalogue publié.
-          </p>
-        </div>
+        <Suspense fallback={<CompanyFallback />}>
+          <CompanyIntro />
+        </Suspense>
         <div id="contact" className="rounded-2xl bg-card p-6 ring-1 ring-foreground/10">
           <h2 className="text-2xl text-primary">Contact</h2>
           <p className="mt-2 mb-6 text-sm text-muted-foreground">
@@ -162,5 +155,39 @@ function CategoryCard({
         Voir les véhicules
       </span>
     </Link>
+  );
+}
+
+async function CompanyIntro() {
+  const site = await getPublicSiteConfig();
+  const contacts = [site.phone, site.email, site.address].filter((value): value is string => Boolean(value));
+
+  return (
+    <div>
+      <h2 className="text-3xl text-primary">L’entreprise</h2>
+      <p className="mt-4 text-muted-foreground">
+        {site.about ??
+          `${site.name} présente des véhicules disponibles à la location et à la vente. Vous choisissez un modèle, lisez ses caractéristiques, puis transmettez une demande. Un administrateur confirme la location ou suit la vente.`}
+      </p>
+      <p className="mt-4 text-muted-foreground">
+        Les prix, la disponibilité et les photos sont ceux du catalogue publié.
+      </p>
+      {contacts.length > 0 ? (
+        <ul className="mt-4 grid gap-1 text-sm text-foreground">
+          {contacts.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+function CompanyFallback() {
+  return (
+    <div>
+      <h2 className="text-3xl text-primary">L’entreprise</h2>
+      <p className="mt-4 text-sm text-muted-foreground">Chargement de la fiche entreprise…</p>
+    </div>
   );
 }

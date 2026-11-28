@@ -99,14 +99,59 @@ export const vehicleFormSchema = z
     }
   });
 
-export const paymentFormSchema = z.object({
-  kind: z.enum(PAYMENT_KINDS, { error: "Choisissez un type." }),
-  amount: money,
-  status: z.enum(PAYMENT_STATUSES, { error: "Choisissez un statut." }),
-  paidAt: optionalDate,
-  rentalRequestId: optionalUuid,
-  saleInquiryId: optionalUuid,
-});
+export const paymentFormSchema = z
+  .object({
+    kind: z.enum(PAYMENT_KINDS, { error: "Choisissez un type." }),
+    amount: money,
+    status: z.enum(PAYMENT_STATUSES, { error: "Choisissez un statut." }),
+    paidAt: optionalDate,
+    rentalRequestId: optionalUuid,
+    saleInquiryId: optionalUuid,
+  })
+  .superRefine((value, context) => {
+    const hasRental = value.rentalRequestId !== "";
+    const hasSale = value.saleInquiryId !== "";
+
+    if (value.kind === "rental" && !hasRental) {
+      context.addIssue({
+        code: "custom",
+        path: ["rentalRequestId"],
+        message: "Reliez ce paiement à une location.",
+      });
+    }
+
+    if (value.kind === "sale" && !hasSale) {
+      context.addIssue({
+        code: "custom",
+        path: ["saleInquiryId"],
+        message: "Reliez ce paiement à une vente.",
+      });
+    }
+
+    if (value.kind === "other" && (hasRental || hasSale)) {
+      context.addIssue({
+        code: "custom",
+        path: ["kind"],
+        message: "Un paiement autre ne se relie ni à une location ni à une vente.",
+      });
+    }
+
+    if (value.kind === "rental" && hasSale) {
+      context.addIssue({
+        code: "custom",
+        path: ["saleInquiryId"],
+        message: "Un paiement de location ne se relie pas à une vente.",
+      });
+    }
+
+    if (value.kind === "sale" && hasRental) {
+      context.addIssue({
+        code: "custom",
+        path: ["rentalRequestId"],
+        message: "Un paiement de vente ne se relie pas à une location.",
+      });
+    }
+  });
 
 export const expenseFormSchema = z.object({
   category: z.enum(EXPENSE_CATEGORIES, { error: "Choisissez une catégorie." }),

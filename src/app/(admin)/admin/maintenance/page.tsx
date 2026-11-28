@@ -30,7 +30,7 @@ async function MaintenanceList({ searchParams }: { searchParams: SearchParams })
   const [result, vehicles] = await Promise.all([listAdminMaintenance(), listAdminVehicles()]);
 
   return (
-    <ModuleFrame title="Maintenance" description="Interventions liées à un véhicule. Leur coût n'entre pas dans les dépenses, sauf si une dépense est aussi enregistrée.">
+    <ModuleFrame title="Maintenance" description="Une intervention avec un coût crée aussi une dépense de maintenance. Ce montant entre alors dans le résultat.">
       {notice ? <QueryMessage message={notice} /> : null}
       {vehicles.ok && vehicles.rows.length > 0 ? (
         <FormShell action={createMaintenance} submitLabel="Enregistrer l'intervention">

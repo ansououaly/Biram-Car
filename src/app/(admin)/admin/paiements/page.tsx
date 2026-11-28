@@ -38,7 +38,7 @@ async function PaymentList({ searchParams }: { searchParams: SearchParams }) {
   return (
     <ModuleFrame
       title="Paiements"
-      description="Encaissements enregistrés. Seuls les paiements au statut payé entrent dans les recettes."
+      description="Un paiement de location est relié à une demande de location. Un paiement de vente est relié à une demande d'achat. Seuls les paiements au statut payé entrent dans les recettes."
     >
       {notice ? <QueryMessage message={notice} /> : null}
       <FormShell action={createPayment} submitLabel="Enregistrer le paiement">

@@ -90,7 +90,7 @@ export async function sendVehicleRequest(
     case "conflict":
       return {
         status: "error",
-        message: "Ces dates chevauchent une location déjà confirmée. Choisissez une autre période.",
+        message: "Ces dates chevauchent une location confirmée ou déjà en cours. Choisissez une autre période.",
       };
     case "missing_vehicle":
       return { status: "error", message: "Ce véhicule n'est plus disponible." };

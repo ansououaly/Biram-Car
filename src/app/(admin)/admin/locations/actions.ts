@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 
 import { requireStaff } from "@/lib/admin/guard";
-import { revalidateAdmin } from "@/lib/admin/revalidate";
+import { revalidateAdmin, revalidateVehicles } from "@/lib/admin/revalidate";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { RENTAL_STATUSES, type RentalStatus } from "@/types/domain";
 
 const NEXT_STATUS: Record<RentalStatus, RentalStatus[]> = {
@@ -36,6 +37,20 @@ export async function setRentalStatus(formData: FormData) {
   }
 
   if (status === "confirmed" || status === "in_progress") {
+    const { data: vehicle, error: vehicleError } = await access.supabase
+      .from("vehicles")
+      .select("availability")
+      .eq("id", current.vehicle_id)
+      .maybeSingle();
+
+    if (vehicleError || !vehicle) {
+      redirect(withNotice(destination, "failed"));
+    }
+
+    if (vehicle.availability === "sold" || vehicle.availability === "unavailable") {
+      redirect(withNotice(destination, "vehicle-blocked"));
+    }
+
     const { data: conflicts, error: conflictError } = await access.supabase
       .from("rental_requests")
       .select("id")
@@ -60,18 +75,21 @@ export async function setRentalStatus(formData: FormData) {
     redirect(withNotice(destination, error.code === "23P01" ? "conflict" : "failed"));
   }
 
+  const availability = await syncVehicleAvailability(access.supabase, current.vehicle_id, status);
   revalidateAdmin("/admin/locations");
   revalidateAdmin("/admin/reservations");
   revalidateAdmin(`/admin/reservations/${current.id}`);
-  redirect(withNotice(destination, "saved"));
+  revalidateVehicles(current.vehicle_id);
+  redirect(withNotice(destination, availability === "failed" ? "availability" : "saved"));
 }
 
 function safeReturn(value: string, id: string) {
   const [path, search = ""] = value.split("?");
-  const allowed = path === "/admin/locations" || path === "/admin/reservations" || path === `/admin/reservations/${id}`;
+  const normalized = path === "/admin/locations" ? "/admin/reservations" : path;
+  const allowed = normalized === "/admin/reservations" || normalized === `/admin/reservations/${id}`;
 
   if (!allowed) {
-    return "/admin/locations";
+    return "/admin/reservations";
   }
 
   const incoming = new URLSearchParams(search);
@@ -110,7 +128,7 @@ function safeReturn(value: string, id: string) {
 
   const next = kept.toString();
 
-  return next ? `${path}?${next}` : path;
+  return next ? `${normalized}?${next}` : normalized;
 }
 
 function withNotice(destination: string, notice: string) {
@@ -128,4 +146,50 @@ function isRentalStatus(value: string): value is RentalStatus {
 
 function isUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+async function syncVehicleAvailability(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  vehicleId: string,
+  status: RentalStatus,
+) {
+  const { data: vehicle, error: readError } = await supabase
+    .from("vehicles")
+    .select("availability")
+    .eq("id", vehicleId)
+    .maybeSingle();
+
+  if (readError || !vehicle || vehicle.availability === "sold") {
+    return readError ? "failed" : "unchanged";
+  }
+
+  if (status === "confirmed" || status === "in_progress") {
+    if (vehicle.availability !== "available") {
+      return "unchanged";
+    }
+
+    const { error } = await supabase.from("vehicles").update({ availability: "rented" }).eq("id", vehicleId);
+    return error ? "failed" : "updated";
+  }
+
+  if (status !== "completed" && status !== "cancelled") {
+    return "unchanged";
+  }
+
+  const { count, error: countError } = await supabase
+    .from("rental_requests")
+    .select("id", { count: "exact", head: true })
+    .eq("vehicle_id", vehicleId)
+    .in("status", ["confirmed", "in_progress"]);
+
+  if (countError) {
+    return "failed";
+  }
+
+  if ((count ?? 0) > 0 || vehicle.availability !== "rented") {
+    return "unchanged";
+  }
+
+  const { error } = await supabase.from("vehicles").update({ availability: "available" }).eq("id", vehicleId);
+  return error ? "failed" : "updated";
 }
