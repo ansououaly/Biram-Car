@@ -1,5 +1,5 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { VEHICLE_IMAGE_BUCKET } from "@/lib/vehicles/queries";
+import { signVehicleImagePaths } from "@/lib/vehicles/queries";
 import type {
   AppSettings,
   DashboardStats,
@@ -182,27 +182,22 @@ export async function getAdminVehicle(id: string): Promise<
     return { ok: false, status: "unavailable" };
   }
 
+  const rows = imagesResult.data ?? [];
+  const signed = await signVehicleImagePaths(
+    supabase,
+    rows.map((image) => image.storage_path),
+  );
+
   return {
     ok: true,
     vehicle: data,
-    images: (imagesResult.data ?? []).map((image) => ({
+    images: rows.map((image) => ({
       id: image.id,
-      url: imageUrl(supabase, image.storage_path),
+      url: signed.get(image.storage_path) ?? "",
       isCover: image.is_cover,
       sortOrder: image.sort_order,
     })),
   };
-}
-
-function imageUrl(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-  path: string,
-) {
-  if (path.startsWith("http://") || path.startsWith("https://")) {
-    return path;
-  }
-
-  return supabase.storage.from(VEHICLE_IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
 }
 
 function sanitizeSearch(value: string) {

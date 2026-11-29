@@ -14,7 +14,7 @@ using (
       select 1
       from public.vehicles
       where vehicles.published
-        and storage.objects.name like vehicles.id::text || '/%'
+        and storage.objects.name like (vehicles.id::text || '/%')
     )
   )
 );

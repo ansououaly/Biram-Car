@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+
 import { createSupabasePublicClient } from "@/lib/supabase/public";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import type {
@@ -7,6 +9,9 @@ import type {
 } from "@/types/domain";
 
 export const VEHICLE_IMAGE_BUCKET = "vehicle-images";
+
+/** Durée d’une URL signée. Elle est recalculée à chaque requête et ne doit pas être mise en cache. */
+const SIGNED_URL_SECONDS = 60 * 60;
 
 export type PublicVehicle = Pick<
   Vehicle,
@@ -210,15 +215,24 @@ export async function getPublicVehicle(id: string): Promise<VehicleDetailResult>
     return left.sort_order - right.sort_order;
   });
 
+  const signed = await signVehicleImagePaths(
+    supabase,
+    sorted.map((image) => image.storage_path),
+  );
+
   return {
     status: "ready",
     vehicle: {
       ...data,
-      images: sorted.map((image) => ({
-        id: image.id,
-        url: toPublicImageUrl(supabase, image.storage_path),
-        is_cover: image.is_cover,
-      })),
+      images: sorted.flatMap((image) => {
+        const url = signed.get(image.storage_path);
+
+        if (!url) {
+          return [];
+        }
+
+        return [{ id: image.id, url, is_cover: image.is_cover }];
+      }),
     },
   };
 }
@@ -284,25 +298,92 @@ async function attachCoverUrls(
     }
   }
 
+  const signed = await signVehicleImagePaths(
+    supabase,
+    [...covers.values()].map((image) => image.storage_path),
+  );
+
   return vehicles.map((vehicle) => {
     const cover = covers.get(vehicle.id);
 
     return {
       ...vehicle,
-      cover_url: cover ? toPublicImageUrl(supabase, cover.storage_path) : null,
+      cover_url: cover ? (signed.get(cover.storage_path) ?? null) : null,
     };
   });
 }
 
-function toPublicImageUrl(
-  supabase: NonNullable<ReturnType<typeof createSupabasePublicClient>>,
-  path: string,
-) {
-  if (path.startsWith("http://") || path.startsWith("https://")) {
-    return path;
+type ImageSigner = {
+  storage: {
+    from(bucket: string): {
+      createSignedUrl(
+        path: string,
+        expiresIn: number,
+      ): Promise<{
+        data: { signedUrl: string } | null;
+        error: { message: string } | null;
+      }>;
+      createSignedUrls(
+        paths: string[],
+        expiresIn: number,
+      ): Promise<{
+        data: Array<{
+          error: string | null;
+          path: string | null;
+          signedUrl: string | null;
+        }> | null;
+        error: { message: string } | null;
+      }>;
+    };
+  };
+};
+
+export async function signVehicleImagePaths(supabase: ImageSigner, paths: string[]) {
+  await connection();
+
+  const signed = new Map<string, string>();
+  const stored = new Set<string>();
+
+  for (const path of paths) {
+    if (path.startsWith("http://") || path.startsWith("https://")) {
+      signed.set(path, path);
+    } else if (path) {
+      stored.add(path);
+    }
   }
 
-  return supabase.storage.from(VEHICLE_IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
+  const unique = [...stored];
+
+  if (unique.length === 0) {
+    return signed;
+  }
+
+  const bucket = supabase.storage.from(VEHICLE_IMAGE_BUCKET);
+
+  if (unique.length === 1) {
+    const path = unique[0];
+    const { data, error } = await bucket.createSignedUrl(path, SIGNED_URL_SECONDS);
+
+    if (!error && data?.signedUrl) {
+      signed.set(path, data.signedUrl);
+    }
+
+    return signed;
+  }
+
+  const { data, error } = await bucket.createSignedUrls(unique, SIGNED_URL_SECONDS);
+
+  if (error || !data) {
+    return signed;
+  }
+
+  for (const item of data) {
+    if (item.path && item.signedUrl && !item.error) {
+      signed.set(item.path, item.signedUrl);
+    }
+  }
+
+  return signed;
 }
 
 function uniqueSorted(values: string[]) {
