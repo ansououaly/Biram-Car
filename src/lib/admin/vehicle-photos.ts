@@ -11,9 +11,45 @@ const MAX_TOTAL_BYTES = 30 * 1024 * 1024;
 export type PhotoStoreResult = "ok" | "partial" | "storage" | "failed";
 
 export function imageFiles(formData: FormData) {
-  return formData
-    .getAll("photos")
-    .filter((value): value is File => value instanceof File && value.size > 0);
+  const files: File[] = [];
+
+  for (const value of formData.getAll("photos")) {
+    if (typeof value === "string" || value.size <= 0) {
+      continue;
+    }
+
+    const name = "name" in value && typeof value.name === "string" ? value.name : "";
+
+    if (!name) {
+      continue;
+    }
+
+    files.push(value instanceof File ? value : new File([value], name, { type: value.type }));
+  }
+
+  return files;
+}
+
+function imageType(file: File) {
+  if (IMAGE_TYPES.has(file.type)) {
+    return file.type;
+  }
+
+  const name = file.name.toLowerCase();
+
+  if (name.endsWith(".png")) {
+    return "image/png";
+  }
+
+  if (name.endsWith(".webp")) {
+    return "image/webp";
+  }
+
+  if (name.endsWith(".jpg") || name.endsWith(".jpeg")) {
+    return "image/jpeg";
+  }
+
+  return "";
 }
 
 export function imageProblem(files: File[]) {
@@ -27,7 +63,7 @@ export function imageProblem(files: File[]) {
     return "Le total des photos dépasse 30 Mo.";
   }
 
-  if (files.some((file) => file.size > MAX_FILE_BYTES || !IMAGE_TYPES.has(file.type))) {
+  if (files.some((file) => file.size > MAX_FILE_BYTES || !imageType(file))) {
     return "Chaque photo doit être un JPEG, PNG ou WebP de 10 Mo au plus.";
   }
 
@@ -72,11 +108,12 @@ export async function storeVehiclePhotos(
   let sawMissingBucket = false;
 
   for (const [index, file] of files.entries()) {
-    const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    const type = imageType(file);
+    const extension = type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg";
     const path = `${vehicleId}/${crypto.randomUUID()}.${extension}`;
     const bytes = new Uint8Array(await file.arrayBuffer());
     const uploaded = await supabase.storage.from(VEHICLE_IMAGE_BUCKET).upload(path, bytes, {
-      contentType: file.type,
+      contentType: type,
       upsert: false,
     });
 

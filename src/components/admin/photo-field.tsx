@@ -10,15 +10,69 @@ type Preview = {
   url: string;
 };
 
+function rememberFiles(input: HTMLInputElement, files: File[]) {
+  if (files.length === 0) {
+    return;
+  }
+
+  const current = input.files ? [...input.files] : [];
+
+  if (
+    current.length === files.length &&
+    current.every((file, index) => file.name === files[index]?.name && file.size === files[index]?.size)
+  ) {
+    return;
+  }
+
+  const transfer = new DataTransfer();
+
+  for (const file of files) {
+    transfer.items.add(file);
+  }
+
+  input.files = transfer.files;
+}
+
 export function PhotoField({ coverMode }: { coverMode: "required" | "optional" }) {
   const [previews, setPreviews] = useState<Preview[]>([]);
   const [cover, setCover] = useState(0);
   const [replaceCover, setReplaceCover] = useState(coverMode === "required");
   const previewsRef = useRef<Preview[]>([]);
+  const filesRef = useRef<File[]>([]);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     previewsRef.current = previews;
   }, [previews]);
+
+  useEffect(() => {
+    const input = inputRef.current;
+
+    if (input) {
+      rememberFiles(input, filesRef.current);
+    }
+  }, [previews]);
+
+  useEffect(() => {
+    const input = inputRef.current;
+    const form = input?.form;
+
+    if (!form) {
+      return;
+    }
+
+    function keepSelectedFiles() {
+      const field = inputRef.current;
+
+      if (field) {
+        rememberFiles(field, filesRef.current);
+      }
+    }
+
+    form.addEventListener("submit", keepSelectedFiles, true);
+
+    return () => form.removeEventListener("submit", keepSelectedFiles, true);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -30,6 +84,7 @@ export function PhotoField({ coverMode }: { coverMode: "required" | "optional" }
 
   function onFiles(event: React.ChangeEvent<HTMLInputElement>) {
     const files = [...(event.target.files ?? [])];
+    filesRef.current = files;
 
     for (const preview of previewsRef.current) {
       URL.revokeObjectURL(preview.url);
@@ -48,10 +103,11 @@ export function PhotoField({ coverMode }: { coverMode: "required" | "optional" }
           Photos
         </label>
         <input
+          ref={inputRef}
           id="photos"
           name="photos"
           type="file"
-          accept="image/jpeg,image/png,image/webp"
+          accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
           multiple
           onChange={onFiles}
           className="text-sm"
