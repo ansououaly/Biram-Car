@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { DataTable, ListNote, ModuleFrame, QueryMessage, StatusBadge } from "@/components/admin/module-frame";
 import { VehicleListFilters } from "@/components/admin/vehicle-list-filters";
 import { buttonVariants } from "@/components/ui/button";
+import { VehiclePhoto } from "@/components/vehicles/vehicle-photo";
 import { firstParam, noticeMessage } from "@/lib/admin/notices";
 import { listAdminVehicles, type AdminVehicleFilters } from "@/lib/admin/queries";
 import { formatPrice } from "@/lib/format";
@@ -61,10 +62,11 @@ async function VehicleList({ searchParams }: { searchParams: SearchParams }) {
         <>
           <ListNote shown={result.rows.length} total={result.total} />
           <DataTable
-            columns={["Véhicule", "Année", "Catégorie", "Offre", "Disponibilité", "Location / jour", "Vente", "Publication", "Fiche"]}
+            columns={["Photo", "Véhicule", "Année", "Catégorie", "Offre", "Disponibilité", "Location / jour", "Vente", "Publication", "Fiche"]}
             rows={result.rows.map((row) => ({
               id: row.id,
               cells: [
+                <VehicleThumbnail key="photo" src={row.coverUrl} alt={`${row.brand} ${row.model}`} />,
                 `${row.brand} ${row.model}`,
                 String(row.year),
                 row.category,
@@ -96,6 +98,18 @@ async function VehicleList({ searchParams }: { searchParams: SearchParams }) {
       ) : null}
     </ModuleFrame>
   );
+}
+
+function VehicleThumbnail({ src, alt }: { src: string | null; alt: string }) {
+  if (!src) {
+    return (
+      <span className="grid h-12 w-16 place-items-center rounded-lg bg-muted text-[10px] text-muted-foreground">
+        Sans photo
+      </span>
+    );
+  }
+
+  return <VehiclePhoto src={src} alt={alt} className="h-12 w-16 rounded-lg object-cover" />;
 }
 
 function readFilters(params: Record<string, string | string[] | undefined>): AdminVehicleFilters {

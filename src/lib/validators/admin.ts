@@ -1,13 +1,15 @@
 import { z } from "zod";
 
+import { STAFF_FUNCTIONS } from "@/lib/auth/access";
 import {
+  ACCESS_LEVELS,
+  ACCESS_MODULES,
   EXPENSE_CATEGORIES,
   FUEL_TYPES,
   OFFER_TYPES,
   PAYMENT_KINDS,
   PAYMENT_STATUSES,
   TRANSMISSIONS,
-  USER_ROLES,
   VEHICLE_AVAILABILITIES,
 } from "@/types/domain";
 
@@ -153,6 +155,13 @@ export const paymentFormSchema = z
     }
   });
 
+export const paymentUpdateSchema = z.object({
+  id: z.uuid("Paiement invalide."),
+  amount: money,
+  status: z.enum(PAYMENT_STATUSES, { error: "Choisissez un statut." }),
+  paidAt: optionalDate,
+});
+
 export const expenseFormSchema = z.object({
   category: z.enum(EXPENSE_CATEGORIES, { error: "Choisissez une catégorie." }),
   amount: money,
@@ -169,6 +178,10 @@ export const maintenanceFormSchema = z.object({
   performedAt: isoDate,
 });
 
+export const maintenanceUpdateSchema = maintenanceFormSchema.extend({
+  id: z.uuid("Intervention invalide."),
+});
+
 export const settingsFormSchema = z.object({
   id: z.uuid("Fiche invalide."),
   companyName: z.string().trim().min(1, "Indiquez le nom.").max(80, "Le nom est trop long."),
@@ -182,9 +195,30 @@ export const settingsFormSchema = z.object({
   about: z.string().trim().max(2000, "La présentation est trop longue."),
 });
 
-export const roleFormSchema = z.object({
+const staffFunction = z.enum(STAFF_FUNCTIONS, { error: "Choisissez une fonction." });
+const optionalAccess = z.union([z.enum(ACCESS_LEVELS), z.literal("")]).optional();
+
+export const staffAccessFields = Object.fromEntries(ACCESS_MODULES.map((module) => [module, optionalAccess])) as Record<
+  (typeof ACCESS_MODULES)[number],
+  typeof optionalAccess
+>;
+
+export const createStaffSchema = z.object({
+  fullName: z.string().trim().min(2, "Indiquez le nom.").max(80, "Le nom est trop long."),
+  email: z.email("Indiquez un e-mail valide."),
+  phone: z.string().trim().max(30, "Le téléphone est trop long."),
+  password: z
+    .string()
+    .min(8, "Le mot de passe doit contenir au moins 8 caractères.")
+    .max(72, "Le mot de passe est trop long."),
+  fonction: staffFunction,
+  ...staffAccessFields,
+});
+
+export const userAccessSchema = z.object({
   id: z.uuid("Compte invalide."),
-  role: z.enum(USER_ROLES, { error: "Choisissez un rôle." }),
+  fonction: staffFunction,
+  ...staffAccessFields,
 });
 
 export const adminRentalFormSchema = z

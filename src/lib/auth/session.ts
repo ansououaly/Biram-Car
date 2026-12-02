@@ -1,6 +1,7 @@
+import { FULL_ACCESS, normalizeAccess } from "@/lib/auth/access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { USER_ROLES, type UserRole } from "@/types/domain";
+import { USER_ROLES, type StaffAccess, type UserRole } from "@/types/domain";
 
 export type AuthState =
   | { status: "unconfigured" }
@@ -13,6 +14,7 @@ export type AuthState =
       email: string;
       fullName: string;
       role: UserRole;
+      access: StaffAccess;
     };
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -41,15 +43,20 @@ export async function getAuthState(): Promise<AuthState> {
     return { status: "anonymous" };
   }
 
-  const { data: profile, error: profileError } = await supabase
+  const withAccess = await supabase
     .from("profiles")
-    .select("role, full_name, email")
+    .select("role, full_name, email, access")
     .eq("id", data.user.id)
     .maybeSingle();
+  const profileResult = withAccess.error
+    ? await supabase.from("profiles").select("role, full_name, email").eq("id", data.user.id).maybeSingle()
+    : withAccess;
 
-  if (profileError) {
+  if (profileResult.error) {
     return { status: "unavailable" };
   }
+
+  const profile = profileResult.data;
 
   if (!profile || !isStaffRole(profile.role)) {
     return { status: "forbidden", email: data.user.email ?? "" };
@@ -61,5 +68,6 @@ export async function getAuthState(): Promise<AuthState> {
     email: profile.email || data.user.email || "",
     fullName: profile.full_name,
     role: profile.role,
+    access: withAccess.error ? FULL_ACCESS : normalizeAccess(withAccess.data?.access),
   };
 }

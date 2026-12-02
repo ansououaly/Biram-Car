@@ -33,8 +33,8 @@ export function SiteHeader({ site }: { site: PublicSiteConfig }) {
               key={link.href}
               href={link.href}
               className={cn(
-                "text-sm font-medium text-muted-foreground transition-colors hover:text-primary",
-                isActive(pathname, link.href) && "text-primary",
+                "rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-primary",
+                isActive(pathname, link.href) && "bg-primary text-primary-foreground",
               )}
               aria-current={isActive(pathname, link.href) ? "page" : undefined}
             >

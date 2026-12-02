@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 
 import { requireStaff } from "@/lib/admin/guard";
 import { revalidateAdmin } from "@/lib/admin/revalidate";
-import { invalidForm, paymentFormSchema, type AdminFormState } from "@/lib/validators/admin";
+import { invalidForm, paymentFormSchema, paymentUpdateSchema, type AdminFormState } from "@/lib/validators/admin";
 
 export async function createPayment(
   _previous: AdminFormState,
@@ -23,7 +23,7 @@ export async function createPayment(
     return invalidForm(parsed.error);
   }
 
-  const access = await requireStaff();
+  const access = await requireStaff("payments");
 
   if (!access.ok) {
     return { status: "error", message: access.message };
@@ -65,4 +65,37 @@ export async function createPayment(
 
   revalidateAdmin("/admin/paiements");
   redirect("/admin/paiements?notice=created");
+}
+
+export async function updatePayment(formData: FormData) {
+  const parsed = paymentUpdateSchema.safeParse({
+    id: formData.get("id"),
+    amount: formData.get("amount"),
+    status: formData.get("status"),
+    paidAt: formData.get("paidAt") ?? "",
+  });
+
+  if (!parsed.success) {
+    redirect("/admin/paiements?notice=failed");
+  }
+
+  const access = await requireStaff("payments");
+
+  if (!access.ok) {
+    redirect("/admin/paiements?notice=forbidden");
+  }
+
+  const payment = parsed.data;
+  const paidAt = payment.paidAt || (payment.status === "paid" ? new Date().toISOString() : null);
+  const { error } = await access.supabase
+    .from("payments")
+    .update({
+      amount: Number(payment.amount),
+      status: payment.status,
+      paid_at: paidAt || null,
+    })
+    .eq("id", payment.id);
+
+  revalidateAdmin("/admin/paiements");
+  redirect(`/admin/paiements?notice=${error ? "failed" : "saved"}`);
 }

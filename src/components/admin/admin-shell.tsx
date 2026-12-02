@@ -121,11 +121,13 @@ const sections = [
 export function AdminShell({
   fullName,
   role,
+  allowedHrefs,
   signOut,
   children,
 }: {
   fullName: string;
   role: string;
+  allowedHrefs: readonly string[];
   signOut: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -144,12 +146,12 @@ export function AdminShell({
       ) : null}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-transform md:translate-x-0",
+          "fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-transform md:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
-        <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
-          <Link href="/admin" className="font-heading text-lg text-foreground" onClick={() => setOpen(false)}>
+        <div className="flex h-16 items-center justify-between px-5">
+          <Link href="/admin" className="font-heading text-lg tracking-tight text-foreground" onClick={() => setOpen(false)}>
             Biram <span className="text-sky-700">Car</span>
           </Link>
           <button
@@ -161,13 +163,20 @@ export function AdminShell({
             <X className="size-5" />
           </button>
         </div>
-        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-3" aria-label="Administration">
-          {sections.map((section) => (
+        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-4 py-2" aria-label="Administration">
+          {sections.map((section) => {
+            const links = section.links.filter((link) => allowedHrefs.includes(link.href));
+
+            if (links.length === 0) {
+              return null;
+            }
+
+            return (
             <div key={section.label} className="pb-2">
-              <p className="px-3 pt-3 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+              <p className="px-3 pt-4 pb-1 text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
                 {section.label}
               </p>
-              {section.links.map((link) => {
+              {links.map((link) => {
                 const active = isActive(pathname, link.href);
                 const Icon = link.icon;
 
@@ -178,26 +187,29 @@ export function AdminShell({
                     aria-current={active ? "page" : undefined}
                     onClick={() => setOpen(false)}
                     className={cn(
-                      "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground/80 hover:bg-muted",
+                      "flex items-center gap-3 rounded-2xl px-2.5 py-2 text-sm font-medium text-sidebar-foreground/75 hover:bg-muted",
                       active && link.activeClass,
                     )}
                   >
-                    <Icon className={cn("size-4", link.iconClass)} />
+                    <span className="grid size-8 place-items-center rounded-xl bg-background">
+                      <Icon className={cn("size-4", link.iconClass)} />
+                    </span>
                     {link.label}
                   </Link>
                 );
               })}
             </div>
-          ))}
+            );
+          })}
         </nav>
-        <div className="border-t border-sidebar-border px-4 py-4">
+        <div className="border-t border-sidebar-border px-5 py-4">
           <Link href="/" className="text-sm text-muted-foreground hover:text-foreground">
             Voir le site
           </Link>
         </div>
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col md:pl-64">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border bg-card px-4">
+      <div className="flex min-w-0 flex-1 flex-col md:pl-72">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border/80 bg-background/80 px-4 backdrop-blur-md md:px-8">
           <button
             type="button"
             className="inline-flex size-10 items-center justify-center rounded-lg border border-border md:hidden"
@@ -209,11 +221,11 @@ export function AdminShell({
           </button>
           <p className="min-w-0 flex-1 truncate text-sm">
             <span className="font-medium text-foreground">{fullName}</span>
-            <span className="ml-2 text-muted-foreground">{role}</span>
+            <span className="ml-2 rounded-full bg-card px-2 py-0.5 text-xs text-muted-foreground ring-1 ring-border">{role}</span>
           </p>
           {signOut}
         </header>
-        <div className="flex-1 px-4 py-6 md:px-8">{children}</div>
+        <div className="flex-1 px-4 py-8 md:px-8">{children}</div>
       </div>
     </div>
   );

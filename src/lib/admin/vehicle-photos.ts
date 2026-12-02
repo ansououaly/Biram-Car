@@ -18,13 +18,14 @@ export function imageFiles(formData: FormData) {
       continue;
     }
 
-    const name = "name" in value && typeof value.name === "string" ? value.name : "";
+    const named = value as Blob & { name?: string };
+    const name = typeof named.name === "string" ? named.name : "";
 
     if (!name) {
       continue;
     }
 
-    files.push(value instanceof File ? value : new File([value], name, { type: value.type }));
+    files.push(named instanceof File ? named : new File([named], name, { type: named.type }));
   }
 
   return files;

@@ -1,25 +1,58 @@
 "use client";
 
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-export function RevenueChart({
-  points,
-}: {
-  points: { month: string; location: number; vente: number }[];
-}) {
+import { formatPrice } from "@/lib/format";
+
+type Point = { month: string; location: number; vente: number };
+
+export function RevenueChart({ points }: { points: Point[] }) {
   return (
-    <div className="h-72 w-full">
+    <div className="h-80 w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={points} barGap={4}>
-          <CartesianGrid stroke="#e1e6ee" vertical={false} />
-          <XAxis dataKey="month" tick={{ fill: "#5c6b7e", fontSize: 12 }} axisLine={false} tickLine={false} />
-          <YAxis tick={{ fill: "#5c6b7e", fontSize: 12 }} axisLine={false} tickLine={false} width={56} />
-          <Tooltip cursor={{ fill: "#e8edf3" }} />
-          <Legend />
-          <Bar dataKey="location" name="Locations" fill="#059669" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="vente" name="Ventes" fill="#ea580c" radius={[4, 4, 0, 0]} />
+        <BarChart data={points} barGap={6} barCategoryGap="28%">
+          <CartesianGrid stroke="#e7e5e4" vertical={false} />
+          <XAxis dataKey="month" tick={{ fill: "#57534e", fontSize: 12 }} axisLine={false} tickLine={false} dy={8} />
+          <YAxis
+            tick={{ fill: "#57534e", fontSize: 12 }}
+            axisLine={false}
+            tickLine={false}
+            width={48}
+            tickFormatter={(value: number) =>
+              new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 1 }).format(value)
+            }
+          />
+          <Tooltip cursor={{ fill: "#f5f5f4" }} content={<RevenueTooltip />} />
+          <Bar dataKey="location" name="Locations" fill="#1c1917" radius={[6, 6, 0, 0]} maxBarSize={28} />
+          <Bar dataKey="vente" name="Ventes" fill="#c2410c" radius={[6, 6, 0, 0]} maxBarSize={28} />
         </BarChart>
       </ResponsiveContainer>
+    </div>
+  );
+}
+
+function RevenueTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: Array<{ name?: string; value?: number; color?: string }>;
+  label?: string;
+}) {
+  if (!active || !payload?.length) {
+    return null;
+  }
+
+  return (
+    <div className="rounded-xl bg-[#1c1917] px-3 py-2 text-xs text-white shadow-lg">
+      <p className="text-white/60">{label}</p>
+      {payload.map((item) => (
+        <p key={item.name} className="mt-1">
+          <span className="mr-2 inline-block size-1.5 rounded-full" style={{ background: item.color }} />
+          {item.name} · {formatPrice(Number(item.value ?? 0))}
+        </p>
+      ))}
     </div>
   );
 }

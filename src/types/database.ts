@@ -27,6 +27,7 @@ export type ProfileInsert = {
   full_name: string;
   phone?: string | null;
   email: string;
+  access?: Profile["access"];
   created_at?: string;
 };
 

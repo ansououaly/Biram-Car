@@ -13,7 +13,7 @@ import type { PublicVehicle } from "@/lib/vehicles/queries";
 
 export function VehicleCard({ vehicle }: { vehicle: PublicVehicle }) {
   return (
-    <article className="overflow-hidden rounded-2xl bg-card text-card-foreground ring-1 ring-foreground/10 transition-shadow hover:shadow-md">
+    <article className="overflow-hidden rounded-3xl bg-card text-card-foreground ring-1 ring-foreground/10 transition-shadow hover:shadow-md">
       <Link href={`/vehicules/${vehicle.id}`} className="block">
         {vehicle.cover_url ? (
           <VehiclePhoto
@@ -79,7 +79,7 @@ export function VehicleGridSkeleton() {
   return (
     <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
       {Array.from({ length: 3 }, (_, index) => (
-        <div key={index} className="h-72 animate-pulse rounded-2xl bg-card ring-1 ring-foreground/10" />
+        <div key={index} className="h-72 animate-pulse rounded-3xl bg-card ring-1 ring-foreground/10" />
       ))}
     </div>
   );

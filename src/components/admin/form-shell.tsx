@@ -2,7 +2,9 @@
 
 import { useActionState } from "react";
 
+import { surfaceClass } from "@/components/admin/controls";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { initialAdminFormState, type AdminFormState } from "@/lib/validators/admin";
 
 export function FormShell({
@@ -21,7 +23,7 @@ export function FormShell({
     <form
       action={formAction}
       encType="multipart/form-data"
-      className="grid gap-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:p-6"
+      className={cn(surfaceClass, "grid gap-5 p-5 sm:p-7")}
     >
       {children}
       {state.message ? (

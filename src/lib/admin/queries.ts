@@ -1,3 +1,4 @@
+import { FULL_ACCESS, normalizeAccess } from "@/lib/auth/access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { signVehicleImagePaths } from "@/lib/vehicles/queries";
 import type {
@@ -10,6 +11,7 @@ import type {
   PaymentStatus,
   RentalStatus,
   SaleStatus,
+  StaffAccess,
   Transmission,
   Vehicle,
   VehicleAvailability,
@@ -85,6 +87,7 @@ export type AdminVehicleRow = {
   rental_price_per_day: number | null;
   sale_price: number | null;
   published: boolean;
+  coverUrl: string | null;
 };
 
 export type AdminVehicleFilters = {
@@ -143,7 +146,65 @@ export async function listAdminVehicles(
     return { ok: false, message: READ_ERROR };
   }
 
-  return { ok: true, rows: data, total: count ?? data.length };
+  const covers = await vehicleCoverUrls(
+    supabase,
+    data.map((row) => row.id),
+  );
+
+  return {
+    ok: true,
+    total: count ?? data.length,
+    rows: data.map((row) => ({
+      ...row,
+      coverUrl: covers.get(row.id) ?? null,
+    })),
+  };
+}
+
+async function vehicleCoverUrls(supabase: StaffClient, vehicleIds: string[]) {
+  const covers = new Map<string, string>();
+
+  if (vehicleIds.length === 0) {
+    return covers;
+  }
+
+  const { data, error } = await supabase
+    .from("vehicle_images")
+    .select("vehicle_id, storage_path, is_cover, sort_order")
+    .in("vehicle_id", vehicleIds);
+
+  if (error || !data) {
+    return covers;
+  }
+
+  const chosen = new Map<string, { storage_path: string; is_cover: boolean; sort_order: number }>();
+
+  for (const image of data) {
+    const current = chosen.get(image.vehicle_id);
+
+    if (
+      !current ||
+      (image.is_cover && !current.is_cover) ||
+      (image.is_cover === current.is_cover && image.sort_order < current.sort_order)
+    ) {
+      chosen.set(image.vehicle_id, image);
+    }
+  }
+
+  const signed = await signVehicleImagePaths(
+    supabase,
+    [...chosen.values()].map((image) => image.storage_path),
+  );
+
+  for (const [vehicleId, image] of chosen) {
+    const url = signed.get(image.storage_path);
+
+    if (url) {
+      covers.set(vehicleId, url);
+    }
+  }
+
+  return covers;
 }
 
 export type AdminVehicleImage = {
@@ -571,13 +632,14 @@ export type AdminPaymentRow = {
   status: PaymentStatus;
   paid_at: string | null;
   created_at: string;
+  party: string;
 };
 
 export async function listAdminPayments(): Promise<AdminList<AdminPaymentRow>> {
   const supabase = await createSupabaseServerClient();
   const { data, error, count } = await supabase
     .from("payments")
-    .select("id, kind, amount, status, paid_at, created_at", { count: "exact" })
+    .select("id, kind, amount, status, paid_at, created_at, rental_request_id, sale_inquiry_id", { count: "exact" })
     .order("created_at", { ascending: false })
     .limit(LIST_LIMIT);
 
@@ -585,7 +647,190 @@ export async function listAdminPayments(): Promise<AdminList<AdminPaymentRow>> {
     return { ok: false, message: READ_ERROR };
   }
 
-  return { ok: true, rows: data, total: count ?? data.length };
+  const parties = await paymentParties(supabase, data);
+
+  if (!parties) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  return {
+    ok: true,
+    rows: data.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      amount: row.amount,
+      status: row.status,
+      paid_at: row.paid_at,
+      created_at: row.created_at,
+      party: parties.get(row.rental_request_id ?? row.sale_inquiry_id ?? "") ?? "Sans dossier",
+    })),
+    total: count ?? data.length,
+  };
+}
+
+export type PaymentBalance = "unpaid" | "partial" | "settled" | "unknown";
+
+export type PaymentInstallment = {
+  id: string;
+  amount: number;
+  status: PaymentStatus;
+  paidAt: string | null;
+  createdAt: string;
+  counted: boolean;
+  cumulative: number | null;
+  remaining: number | null;
+};
+
+export type PaymentFollowUp = {
+  id: string;
+  kind: "rental" | "sale";
+  customer: string;
+  vehicle: string;
+  status: RentalStatus | SaleStatus;
+  startDate: string | null;
+  endDate: string | null;
+  dailyPrice: number | null;
+  days: number | null;
+  expected: number | null;
+  received: number;
+  balance: PaymentBalance;
+  installments: PaymentInstallment[];
+};
+
+const DUE_RENTAL_STATUSES = ["confirmed", "in_progress", "completed"] as const;
+const DUE_SALE_STATUSES = ["negotiation", "sold"] as const;
+
+export async function listPaymentFollowUp(): Promise<
+  AdminList<PaymentFollowUp> & { unlinked?: AdminPaymentRow[] }
+> {
+  const supabase = await createSupabaseServerClient();
+  const [rentalsResult, salesResult, paymentsResult] = await Promise.all([
+    supabase
+      .from("rental_requests")
+      .select("id, vehicle_id, customer_id, start_date, end_date, status")
+      .in("status", [...DUE_RENTAL_STATUSES])
+      .order("created_at", { ascending: false })
+      .limit(LIST_LIMIT),
+    supabase
+      .from("sale_inquiries")
+      .select("id, vehicle_id, customer_id, status")
+      .in("status", [...DUE_SALE_STATUSES])
+      .order("created_at", { ascending: false })
+      .limit(LIST_LIMIT),
+    supabase
+      .from("payments")
+      .select("id, amount, status, paid_at, created_at, rental_request_id, sale_inquiry_id")
+      .order("created_at", { ascending: true })
+      .limit(LIST_LIMIT),
+  ]);
+
+  if (rentalsResult.error || salesResult.error || paymentsResult.error) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  const rentals = [...(rentalsResult.data ?? [])];
+  const sales = [...(salesResult.data ?? [])];
+  const payments = paymentsResult.data ?? [];
+  const rentalIds = new Set(rentals.map((row) => row.id));
+  const saleIds = new Set(sales.map((row) => row.id));
+  const extraRentalIds = payments.flatMap((row) =>
+    row.rental_request_id && !rentalIds.has(row.rental_request_id) ? [row.rental_request_id] : [],
+  );
+  const extraSaleIds = payments.flatMap((row) =>
+    row.sale_inquiry_id && !saleIds.has(row.sale_inquiry_id) ? [row.sale_inquiry_id] : [],
+  );
+
+  if (extraRentalIds.length > 0) {
+    const extra = await supabase
+      .from("rental_requests")
+      .select("id, vehicle_id, customer_id, start_date, end_date, status")
+      .in("id", extraRentalIds);
+
+    if (extra.error) {
+      return { ok: false, message: READ_ERROR };
+    }
+
+    rentals.push(...(extra.data ?? []));
+  }
+
+  if (extraSaleIds.length > 0) {
+    const extra = await supabase
+      .from("sale_inquiries")
+      .select("id, vehicle_id, customer_id, status")
+      .in("id", extraSaleIds);
+
+    if (extra.error) {
+      return { ok: false, message: READ_ERROR };
+    }
+
+    sales.push(...(extra.data ?? []));
+  }
+
+  const vehicleIds = [...rentals.map((row) => row.vehicle_id), ...sales.map((row) => row.vehicle_id)];
+  const customerIds = [...rentals.map((row) => row.customer_id), ...sales.map((row) => row.customer_id)];
+  const [names, prices] = await Promise.all([
+    relatedNames(supabase, vehicleIds, customerIds),
+    vehiclePriceMap(supabase, vehicleIds),
+  ]);
+
+  if (!names || !prices) {
+    return { ok: false, message: READ_ERROR };
+  }
+
+  const paymentsByRental = groupPayments(payments, "rental_request_id");
+  const paymentsBySale = groupPayments(payments, "sale_inquiry_id");
+  const rows: PaymentFollowUp[] = [
+    ...rentals.map((row) => {
+      const price = prices.get(row.vehicle_id);
+      const days = inclusiveDays(row.start_date, row.end_date);
+      const daily = price?.rental_price_per_day ?? null;
+      const expected = daily == null || days == null ? null : daily * days;
+
+      return followUpRow({
+        id: row.id,
+        kind: "rental",
+        customer: names.customers.get(row.customer_id) ?? "Client inconnu",
+        vehicle: names.vehicles.get(row.vehicle_id) ?? "Véhicule inconnu",
+        status: row.status,
+        startDate: row.start_date,
+        endDate: row.end_date,
+        dailyPrice: daily,
+        days,
+        expected,
+        payments: paymentsByRental.get(row.id) ?? [],
+      });
+    }),
+    ...sales.map((row) =>
+      followUpRow({
+        id: row.id,
+        kind: "sale",
+        customer: names.customers.get(row.customer_id) ?? "Client inconnu",
+        vehicle: names.vehicles.get(row.vehicle_id) ?? "Véhicule inconnu",
+        status: row.status,
+        startDate: null,
+        endDate: null,
+        dailyPrice: null,
+        days: null,
+        expected: prices.get(row.vehicle_id)?.sale_price ?? null,
+        payments: paymentsBySale.get(row.id) ?? [],
+      }),
+    ),
+  ];
+
+  rows.sort((left, right) => balanceOrder(left.balance) - balanceOrder(right.balance));
+  const unlinked = payments
+    .filter((row) => !row.rental_request_id && !row.sale_inquiry_id)
+    .map((row) => ({
+      id: row.id,
+      kind: "other" as const,
+      amount: row.amount,
+      status: row.status,
+      paid_at: row.paid_at,
+      created_at: row.created_at,
+      party: "Sans dossier",
+    }));
+
+  return { ok: true, rows, unlinked, total: rows.length };
 }
 
 export type AdminExpenseRow = {
@@ -632,8 +877,11 @@ export async function listAdminExpenses(): Promise<AdminList<AdminExpenseRow>> {
 
 export type AdminMaintenanceRow = {
   id: string;
+  vehicleId: string;
   vehicle: string;
+  coverUrl: string | null;
   title: string;
+  description: string | null;
   cost: number | null;
   performed_at: string;
 };
@@ -642,7 +890,7 @@ export async function listAdminMaintenance(): Promise<AdminList<AdminMaintenance
   const supabase = await createSupabaseServerClient();
   const { data, error, count } = await supabase
     .from("maintenance_records")
-    .select("id, vehicle_id, title, cost, performed_at", { count: "exact" })
+    .select("id, vehicle_id, title, description, cost, performed_at", { count: "exact" })
     .order("performed_at", { ascending: false })
     .limit(LIST_LIMIT);
 
@@ -650,10 +898,11 @@ export async function listAdminMaintenance(): Promise<AdminList<AdminMaintenance
     return { ok: false, message: READ_ERROR };
   }
 
-  const vehicles = await vehicleNameMap(
-    supabase,
-    data.map((row) => row.vehicle_id),
-  );
+  const vehicleIds = data.map((row) => row.vehicle_id);
+  const [vehicles, covers] = await Promise.all([
+    vehicleNameMap(supabase, vehicleIds),
+    vehicleCoverUrls(supabase, vehicleIds),
+  ]);
 
   if (!vehicles) {
     return { ok: false, message: READ_ERROR };
@@ -664,8 +913,11 @@ export async function listAdminMaintenance(): Promise<AdminList<AdminMaintenance
     total: count ?? data.length,
     rows: data.map((row) => ({
       id: row.id,
+      vehicleId: row.vehicle_id,
       vehicle: vehicles.get(row.vehicle_id) ?? "Véhicule inconnu",
+      coverUrl: covers.get(row.vehicle_id) ?? null,
       title: row.title,
+      description: row.description,
       cost: row.cost,
       performed_at: row.performed_at,
     })),
@@ -678,22 +930,45 @@ export type AdminUserRow = {
   email: string;
   phone: string | null;
   role: "admin" | "agent";
+  access: StaffAccess;
   created_at: string;
 };
 
-export async function listAdminUsers(): Promise<AdminList<AdminUserRow>> {
+export async function listAdminUsers(): Promise<AdminList<AdminUserRow> & { rightsReady?: boolean }> {
   const supabase = await createSupabaseServerClient();
-  const { data, error, count } = await supabase
+  const listed = await supabase
     .from("profiles")
-    .select("id, full_name, email, phone, role, created_at", { count: "exact" })
+    .select("id, full_name, email, phone, role, access, created_at", { count: "exact" })
     .order("created_at", { ascending: true })
     .limit(LIST_LIMIT);
+  const rightsReady = !listed.error;
+  const fallback = listed.error
+    ? await supabase
+        .from("profiles")
+        .select("id, full_name, email, phone, role, created_at", { count: "exact" })
+        .order("created_at", { ascending: true })
+        .limit(LIST_LIMIT)
+    : null;
+  const result = fallback ?? listed;
 
-  if (error || !data) {
+  if (result.error || !result.data) {
     return { ok: false, message: READ_ERROR };
   }
 
-  return { ok: true, rows: data, total: count ?? data.length };
+  return {
+    ok: true,
+    rightsReady,
+    total: result.count ?? result.data.length,
+    rows: result.data.map((row) => ({
+      id: row.id,
+      full_name: row.full_name,
+      email: row.email,
+      phone: row.phone,
+      role: row.role,
+      created_at: row.created_at,
+      access: "access" in row ? normalizeAccess(row.access) : FULL_ACCESS,
+    })),
+  };
 }
 
 export async function getAppSettings(): Promise<
@@ -892,6 +1167,206 @@ async function relatedNames(supabase: StaffClient, vehicleIds: string[], custome
   }
 
   return { vehicles, customers };
+}
+
+function inclusiveDays(start: string, end: string) {
+  const startMs = Date.parse(`${start}T00:00:00Z`);
+  const endMs = Date.parse(`${end}T00:00:00Z`);
+
+  if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs < startMs) {
+    return null;
+  }
+
+  return Math.round((endMs - startMs) / 86_400_000) + 1;
+}
+
+type LedgerPayment = {
+  id: string;
+  amount: number;
+  status: PaymentStatus;
+  paid_at: string | null;
+  created_at: string;
+  rental_request_id: string | null;
+  sale_inquiry_id: string | null;
+};
+
+function groupPayments(payments: LedgerPayment[], key: "rental_request_id" | "sale_inquiry_id") {
+  const groups = new Map<string, LedgerPayment[]>();
+
+  for (const payment of payments) {
+    const id = payment[key];
+
+    if (!id) {
+      continue;
+    }
+
+    const current = groups.get(id) ?? [];
+    current.push(payment);
+    groups.set(id, current);
+  }
+
+  return groups;
+}
+
+function paymentMoment(payment: LedgerPayment) {
+  const value = Date.parse(payment.paid_at ?? payment.created_at);
+  return Number.isNaN(value) ? 0 : value;
+}
+
+function buildLedger(payments: LedgerPayment[], expected: number | null) {
+  const sorted = [...payments].sort(
+    (left, right) => paymentMoment(left) - paymentMoment(right) || left.created_at.localeCompare(right.created_at),
+  );
+  let running = 0;
+
+  return sorted.map((payment) => {
+    const counted = payment.status === "paid";
+
+    if (counted) {
+      running += payment.amount;
+    }
+
+    return {
+      id: payment.id,
+      amount: payment.amount,
+      status: payment.status,
+      paidAt: payment.paid_at,
+      createdAt: payment.created_at,
+      counted,
+      cumulative: counted ? running : null,
+      remaining: counted && expected != null ? Math.max(expected - running, 0) : null,
+    };
+  });
+}
+
+function followUpRow(input: {
+  id: string;
+  kind: "rental" | "sale";
+  customer: string;
+  vehicle: string;
+  status: RentalStatus | SaleStatus;
+  startDate: string | null;
+  endDate: string | null;
+  dailyPrice: number | null;
+  days: number | null;
+  expected: number | null;
+  payments: LedgerPayment[];
+}): PaymentFollowUp {
+  const installments = buildLedger(input.payments, input.expected);
+  const received = installments.reduce((sum, row) => (row.counted ? sum + row.amount : sum), 0);
+
+  return {
+    id: input.id,
+    kind: input.kind,
+    customer: input.customer,
+    vehicle: input.vehicle,
+    status: input.status,
+    startDate: input.startDate,
+    endDate: input.endDate,
+    dailyPrice: input.dailyPrice,
+    days: input.days,
+    expected: input.expected,
+    received,
+    balance: paymentBalance(input.expected, received),
+    installments,
+  };
+}
+
+function paymentBalance(expected: number | null, received: number): PaymentBalance {
+  if (expected == null) {
+    return "unknown";
+  }
+
+  if (received >= expected) {
+    return "settled";
+  }
+
+  if (received <= 0) {
+    return "unpaid";
+  }
+
+  return "partial";
+}
+
+function balanceOrder(balance: PaymentBalance) {
+  if (balance === "unpaid") {
+    return 0;
+  }
+
+  if (balance === "partial") {
+    return 1;
+  }
+
+  if (balance === "unknown") {
+    return 2;
+  }
+
+  return 3;
+}
+
+async function paymentParties(
+  supabase: StaffClient,
+  payments: { rental_request_id: string | null; sale_inquiry_id: string | null }[],
+) {
+  const rentalIds = payments.flatMap((row) => (row.rental_request_id ? [row.rental_request_id] : []));
+  const saleIds = payments.flatMap((row) => (row.sale_inquiry_id ? [row.sale_inquiry_id] : []));
+  const [rentals, sales] = await Promise.all([
+    rentalIds.length === 0
+      ? Promise.resolve({ data: [], error: null })
+      : supabase.from("rental_requests").select("id, vehicle_id, customer_id").in("id", rentalIds),
+    saleIds.length === 0
+      ? Promise.resolve({ data: [], error: null })
+      : supabase.from("sale_inquiries").select("id, vehicle_id, customer_id").in("id", saleIds),
+  ]);
+
+  if (rentals.error || sales.error) {
+    return null;
+  }
+
+  const links = [...(rentals.data ?? []), ...(sales.data ?? [])];
+  const names = await relatedNames(
+    supabase,
+    links.map((row) => row.vehicle_id),
+    links.map((row) => row.customer_id),
+  );
+
+  if (!names) {
+    return null;
+  }
+
+  const parties = new Map<string, string>();
+
+  for (const row of links) {
+    const customer = names.customers.get(row.customer_id) ?? "Client inconnu";
+    const vehicle = names.vehicles.get(row.vehicle_id) ?? "Véhicule inconnu";
+    parties.set(row.id, `${customer} — ${vehicle}`);
+  }
+
+  return parties;
+}
+
+async function vehiclePriceMap(supabase: StaffClient, ids: string[]) {
+  const unique = [...new Set(ids)];
+  const map = new Map<string, { rental_price_per_day: number | null; sale_price: number | null }>();
+
+  if (unique.length === 0) {
+    return map;
+  }
+
+  const { data, error } = await supabase
+    .from("vehicles")
+    .select("id, rental_price_per_day, sale_price")
+    .in("id", unique);
+
+  if (error || !data) {
+    return null;
+  }
+
+  for (const row of data) {
+    map.set(row.id, row);
+  }
+
+  return map;
 }
 
 async function vehicleNameMap(supabase: StaffClient, ids: string[]) {

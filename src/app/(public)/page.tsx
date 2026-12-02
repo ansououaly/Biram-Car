@@ -37,7 +37,7 @@ export default function HomePage() {
               La confirmation est faite par l’équipe.
             </p>
           </div>
-          <div className="rounded-2xl bg-card p-4 text-card-foreground shadow-xl sm:p-6">
+          <div className="rounded-3xl bg-card p-4 text-card-foreground shadow-xl sm:p-6">
             <VehicleSearchForm action="/vehicules" />
           </div>
         </div>
@@ -83,7 +83,7 @@ export default function HomePage() {
           <h2 className="text-3xl text-primary">Services</h2>
           <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {advantages.map((item) => (
-              <article key={item.title} className="rounded-2xl bg-background p-5 ring-1 ring-foreground/10">
+              <article key={item.title} className="rounded-3xl bg-background p-5 ring-1 ring-foreground/10">
                 <item.icon className="size-6 text-action" />
                 <h3 className="mt-4 text-lg text-primary">{item.title}</h3>
                 <p className="mt-2 text-sm text-muted-foreground">{item.text}</p>
@@ -97,7 +97,7 @@ export default function HomePage() {
         <Suspense fallback={<CompanyFallback />}>
           <CompanyIntro />
         </Suspense>
-        <div id="contact" className="rounded-2xl bg-card p-6 ring-1 ring-foreground/10">
+        <div id="contact" className="rounded-3xl bg-card p-6 ring-1 ring-foreground/10">
           <h2 className="text-2xl text-primary">Contact</h2>
           <p className="mt-2 mb-6 text-sm text-muted-foreground">
             Écrivez à l’équipe. Le message est enregistré lorsque Supabase est configuré.
@@ -146,7 +146,7 @@ function CategoryCard({
   return (
     <Link
       href={href}
-      className="group rounded-2xl bg-card p-8 ring-1 ring-foreground/10 transition-shadow hover:shadow-md"
+      className="group rounded-3xl bg-card p-8 ring-1 ring-foreground/10 transition-shadow hover:shadow-md"
     >
       <p className="text-sm font-medium tracking-wide text-action uppercase">{kicker}</p>
       <h2 className="mt-2 text-3xl text-primary">{title}</h2>

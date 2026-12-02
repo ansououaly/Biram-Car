@@ -18,7 +18,7 @@ const NEXT_STATUS: Record<RentalStatus, RentalStatus[]> = {
 export async function setRentalStatus(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   const status = String(formData.get("status") ?? "");
-  const access = await requireStaff();
+  const access = await requireStaff("reservations");
 
   const destination = safeReturn(String(formData.get("returnTo") ?? ""), id);
 

@@ -1,5 +1,6 @@
 const NOTICES: Record<string, string> = {
   created: "Enregistrement ajouté.",
+  account: "Compte créé. La personne peut se connecter avec l'e-mail et le mot de passe choisis.",
   published: "Véhicule publié.",
   unpublished: "Véhicule retiré du catalogue.",
   saved: "Modification enregistrée.",

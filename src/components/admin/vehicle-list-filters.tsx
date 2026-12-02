@@ -35,7 +35,7 @@ export function VehicleListFilters({ filters }: { filters: AdminVehicleFilters }
   }
 
   return (
-    <form key={formKey} onSubmit={onSubmit} className="grid gap-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2 lg:grid-cols-3">
+    <form key={formKey} onSubmit={onSubmit} className="grid gap-4 rounded-3xl border border-border bg-card p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] sm:grid-cols-2 lg:grid-cols-3">
       <TextField label="Recherche" name="q" defaultValue={filters.query} />
       <TextField label="Catégorie" name="category" defaultValue={filters.category} />
       <SelectField

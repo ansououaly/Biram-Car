@@ -36,7 +36,7 @@ async function LoginScreen({ searchParams }: { searchParams: LoginSearchParams }
   const notice = loginNotice(firstParam(params.error), auth.status);
 
   return (
-    <section className="w-full max-w-md rounded-2xl bg-card p-6 ring-1 ring-foreground/10 sm:p-8">
+    <section className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-[0_12px_40px_rgba(11,31,58,0.08)] sm:p-8">
       <p className="text-sm font-medium text-action">Espace équipe</p>
       <h1 className="mt-2 text-3xl text-primary">Connexion</h1>
       <p className="mt-3 text-sm text-muted-foreground">

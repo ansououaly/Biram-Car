@@ -1,6 +1,23 @@
 export const USER_ROLES = ["admin", "agent"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
+export const ACCESS_MODULES = [
+  "dashboard",
+  "vehicles",
+  "maintenance",
+  "customers",
+  "reservations",
+  "sales",
+  "payments",
+  "expenses",
+  "settings",
+] as const;
+export type AccessModule = (typeof ACCESS_MODULES)[number];
+
+export const ACCESS_LEVELS = ["none", "view", "edit"] as const;
+export type AccessLevel = (typeof ACCESS_LEVELS)[number];
+export type StaffAccess = Record<AccessModule, AccessLevel>;
+
 export const OFFER_TYPES = ["rental", "sale", "both"] as const;
 export type OfferType = (typeof OFFER_TYPES)[number];
 
@@ -78,6 +95,7 @@ export type Profile = {
   full_name: string;
   phone: string | null;
   email: string;
+  access: StaffAccess;
   created_at: string;
 };
 

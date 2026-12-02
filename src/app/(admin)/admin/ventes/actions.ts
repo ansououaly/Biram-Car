@@ -17,7 +17,7 @@ const NEXT_STATUS: Record<SaleStatus, SaleStatus[]> = {
 export async function setSaleStatus(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   const status = String(formData.get("status") ?? "");
-  const access = await requireStaff();
+  const access = await requireStaff("sales");
 
   if (!access.ok || !isUuid(id) || !isSaleStatus(status)) {
     redirect("/admin/ventes?notice=forbidden");

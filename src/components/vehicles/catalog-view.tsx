@@ -29,7 +29,7 @@ export function CatalogView({
     <section className="mx-auto max-w-6xl px-4 py-12">
       <h1 className="text-4xl text-primary">{title}</h1>
       <p className="mt-3 max-w-2xl text-muted-foreground">{intro}</p>
-      <div className="mt-8 rounded-2xl bg-card p-4 ring-1 ring-foreground/10 sm:p-6">
+      <div className="mt-8 rounded-3xl bg-card p-4 ring-1 ring-foreground/10 sm:p-6">
         <Suspense fallback={<div className="h-40 animate-pulse rounded-xl bg-muted" />}>
           <CatalogSearch
             action={action}

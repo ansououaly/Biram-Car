@@ -1,4 +1,6 @@
+import { surfaceClass } from "@/components/admin/controls";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import {
   Table,
   TableBody,
@@ -18,10 +20,10 @@ export function ModuleFrame({
   children: React.ReactNode;
 }) {
   return (
-    <section className="grid gap-6">
+    <section className="grid gap-8">
       <div>
-        <h1 className="text-3xl text-primary">{title}</h1>
-        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{description}</p>
+        <h1 className="text-3xl tracking-tight text-primary">{title}</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p>
       </div>
       {children}
     </section>
@@ -30,7 +32,7 @@ export function ModuleFrame({
 
 export function QueryMessage({ message }: { message: string }) {
   return (
-    <p className="rounded-xl bg-card px-4 py-6 text-sm text-muted-foreground ring-1 ring-foreground/10">
+    <p className={cn(surfaceClass, "px-5 py-6 text-sm text-muted-foreground")}>
       {message}
     </p>
   );
@@ -56,7 +58,7 @@ export function DataTable({
   rows: { id: string; cells: React.ReactNode[] }[];
 }) {
   return (
-    <div className="rounded-xl bg-card ring-1 ring-foreground/10">
+    <div className={cn(surfaceClass, "overflow-hidden")}>
       <Table>
         <TableHeader>
           <TableRow>

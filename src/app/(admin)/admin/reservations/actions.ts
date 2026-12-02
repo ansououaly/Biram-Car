@@ -27,7 +27,7 @@ export async function createAdminReservation(
     return invalidForm(parsed.error);
   }
 
-  const access = await requireStaff();
+  const access = await requireStaff("reservations");
 
   if (!access.ok) {
     return { status: "error", message: access.message };

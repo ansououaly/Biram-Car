@@ -104,7 +104,7 @@ async function VehicleDetail({ params }: VehiclePageProps) {
         <h2 className="mt-10 text-2xl text-primary">Description</h2>
         <p className="mt-3 whitespace-pre-line text-muted-foreground">{vehicle.description}</p>
       </div>
-      <aside className="h-fit rounded-2xl bg-card p-6 ring-1 ring-foreground/10">
+      <aside className="h-fit rounded-3xl bg-card p-6 ring-1 ring-foreground/10">
         <div className="text-lg font-semibold text-foreground">
           {vehicle.rental_price_per_day != null &&
           (vehicle.offer_type === "rental" || vehicle.offer_type === "both") ? (

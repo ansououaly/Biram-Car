@@ -73,7 +73,7 @@ async function ReservationDetail({ params, searchParams }: ReservationPageProps)
       </Link>
       {notice ? <QueryMessage message={notice} /> : null}
       <div className="grid gap-4 lg:grid-cols-2">
-        <section className="grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+        <section className="grid gap-3 rounded-3xl border border-border bg-card p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xl text-primary">Séjour</h2>
             <StatusBadge label={RENTAL_STATUS_LABELS[reservation.status]} tone={reservation.status === "cancelled" ? "danger" : reservation.status === "pending" ? "attention" : "neutral"} />
@@ -86,7 +86,7 @@ async function ReservationDetail({ params, searchParams }: ReservationPageProps)
             Voir le véhicule
           </Link>
         </section>
-        <section className="grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+        <section className="grid gap-3 rounded-3xl border border-border bg-card p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
           <h2 className="text-xl text-primary">Client</h2>
           <p className="text-sm font-medium text-foreground">{reservation.customer}</p>
           <p className="text-sm text-foreground">{reservation.email}</p>

@@ -49,7 +49,7 @@ async function CustomerDetail({ params }: CustomerPageProps) {
       <Link href="/admin/clients" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
         Retour aux clients
       </Link>
-      <section className="grid gap-2 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-3">
+      <section className="grid gap-2 rounded-3xl border border-border bg-card p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] sm:grid-cols-3">
         <p className="text-sm text-foreground">{customer.email}</p>
         <p className="text-sm text-foreground">{customer.phone}</p>
         <p className="text-sm text-muted-foreground">Créé le {formatDate(customer.createdAt)}</p>

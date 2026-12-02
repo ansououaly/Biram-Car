@@ -31,7 +31,7 @@ export async function createVehicle(
     return { status: "error", message: problem };
   }
 
-  const access = await requireStaff();
+  const access = await requireStaff("vehicles");
 
   if (!access.ok) {
     return { status: "error", message: access.message };
@@ -68,7 +68,7 @@ export async function updateVehicle(
     return invalidForm(parsed.error);
   }
 
-  const access = await requireStaff();
+  const access = await requireStaff("vehicles");
 
   if (!access.ok) {
     return { status: "error", message: access.message };
@@ -86,7 +86,7 @@ export async function updateVehicle(
 
 export async function deleteVehicle(formData: FormData) {
   const id = String(formData.get("id") ?? "");
-  const access = await requireStaff();
+  const access = await requireStaff("vehicles");
 
   if (!access.ok || !isUuid(id)) {
     redirect("/admin/vehicules?notice=forbidden");
@@ -132,7 +132,7 @@ export async function addVehiclePhotos(
     return { status: "error", message: problem };
   }
 
-  const access = await requireStaff();
+  const access = await requireStaff("vehicles");
 
   if (!access.ok) {
     return { status: "error", message: access.message };
@@ -158,7 +158,7 @@ export async function addVehiclePhotos(
 export async function setVehicleCover(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   const imageId = String(formData.get("imageId") ?? "");
-  const access = await requireStaff();
+  const access = await requireStaff("vehicles");
 
   if (!access.ok || !isUuid(id) || !isUuid(imageId)) {
     redirect("/admin/vehicules?notice=forbidden");
@@ -192,7 +192,7 @@ export async function setVehicleCover(formData: FormData) {
 export async function deleteVehiclePhoto(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   const imageId = String(formData.get("imageId") ?? "");
-  const access = await requireStaff();
+  const access = await requireStaff("vehicles");
 
   if (!access.ok || !isUuid(id) || !isUuid(imageId)) {
     redirect("/admin/vehicules?notice=forbidden");
@@ -242,7 +242,7 @@ export async function deleteVehiclePhoto(formData: FormData) {
 export async function setVehiclePublished(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   const published = formData.get("published") === "true";
-  const access = await requireStaff();
+  const access = await requireStaff("vehicles");
 
   if (!access.ok || !isUuid(id)) {
     redirect("/admin/vehicules?notice=forbidden");

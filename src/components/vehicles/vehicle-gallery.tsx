@@ -17,7 +17,7 @@ export function VehicleGallery({
 
   if (!current) {
     return (
-      <div className="flex aspect-[16/10] items-end rounded-2xl bg-primary p-6 text-primary-foreground">
+      <div className="flex aspect-[16/10] items-end rounded-3xl bg-primary p-6 text-primary-foreground">
         <p className="font-heading text-3xl">{title}</p>
       </div>
     );
@@ -28,7 +28,7 @@ export function VehicleGallery({
       <VehiclePhoto
         src={current.url}
         alt={`${title}, photo ${active + 1} sur ${images.length}`}
-        className="aspect-[16/10] w-full rounded-2xl object-cover"
+        className="aspect-[16/10] w-full rounded-3xl object-cover"
       />
       {images.length > 1 ? (
         <ul className="mt-3 flex gap-2 overflow-x-auto">

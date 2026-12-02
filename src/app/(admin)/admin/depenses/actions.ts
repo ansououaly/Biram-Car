@@ -22,7 +22,7 @@ export async function createExpense(
     return invalidForm(parsed.error);
   }
 
-  const access = await requireStaff();
+  const access = await requireStaff("expenses");
 
   if (!access.ok) {
     return { status: "error", message: access.message };

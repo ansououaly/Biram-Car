@@ -25,7 +25,7 @@ export async function updateSettings(
     return invalidForm(parsed.error);
   }
 
-  const access = await requireStaff();
+  const access = await requireStaff("settings");
 
   if (!access.ok) {
     return { status: "error", message: access.message };

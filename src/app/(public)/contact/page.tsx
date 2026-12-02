@@ -14,7 +14,7 @@ export default function ContactPage() {
       <p className="mt-3 text-muted-foreground">
         Décrivez votre demande. Elle est enregistrée lorsque Supabase est configuré.
       </p>
-      <div className="mt-8 rounded-2xl bg-card p-6 ring-1 ring-foreground/10">
+      <div className="mt-8 rounded-3xl bg-card p-6 ring-1 ring-foreground/10">
         <ContactForm />
       </div>
     </section>

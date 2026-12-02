@@ -75,7 +75,7 @@ async function Editor({ params, searchParams }: VehicleEditorProps) {
         {images.length > 0 ? (
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {images.map((image) => (
-              <li key={image.id} className="grid gap-3 rounded-xl bg-card p-3 ring-1 ring-foreground/10">
+              <li key={image.id} className="grid gap-3 rounded-3xl border border-border bg-card p-3 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
                 <VehiclePhoto
                   src={image.url}
                   alt={image.isCover ? "Photo de couverture" : "Photo du véhicule"}
@@ -105,7 +105,7 @@ async function Editor({ params, searchParams }: VehicleEditorProps) {
           <PhotoField coverMode="optional" />
         </FormShell>
       </section>
-      <section className="rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:p-6">
+      <section className="rounded-3xl border border-border bg-card p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] sm:p-7">
         <h2 className="text-xl text-primary">Suppression</h2>
         <p className="mt-2 mb-4 text-sm text-muted-foreground">
           Un véhicule lié à une demande de location ou de vente ne peut pas être supprimé.

@@ -1,10 +1,13 @@
+import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { AdminShell } from "@/components/admin/admin-shell";
+import { QueryMessage } from "@/components/admin/module-frame";
 import { SignOutForm } from "@/components/auth/sign-out-form";
-import { getAuthState, roleLabel } from "@/lib/auth/session";
+import { canAccess, canOpenAdminPath, FUNCTION_LABELS, moduleFromPath, staffFunctionOf } from "@/lib/auth/access";
+import { getAuthState } from "@/lib/auth/session";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -76,15 +79,42 @@ async function AdminGate({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const pathname = (await headers()).get("x-biram-path") ?? "";
+  const area = moduleFromPath(pathname);
+  const allowedHrefs = [
+    "/admin",
+    "/admin/vehicules",
+    "/admin/maintenance",
+    "/admin/clients",
+    "/admin/reservations",
+    "/admin/ventes",
+    "/admin/paiements",
+    "/admin/depenses",
+    "/admin/utilisateurs",
+    "/admin/parametres",
+  ].filter((href) => canOpenAdminPath(auth, href));
+  const denied = area === "users" ? auth.role !== "admin" : area != null && !canAccess(auth, area, "view");
+  const readOnly = !denied && area != null && area !== "users" && !canAccess(auth, area, "edit");
+
   return (
     <AdminShell
       fullName={auth.fullName}
-      role={roleLabel(auth.role)}
+      role={FUNCTION_LABELS[staffFunctionOf(auth.role, auth.access)]}
+      allowedHrefs={allowedHrefs}
       signOut={
         <SignOutForm className="h-10 rounded-lg border border-border px-3 text-sm font-medium text-primary hover:bg-muted" />
       }
     >
-      {children}
+      {denied ? <QueryMessage message="Cette partie n'est pas autorisée pour ce compte." /> : null}
+      {readOnly ? (
+        <div className="grid gap-4">
+          <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950 ring-1 ring-amber-200">
+            Consultation seule. Vous pouvez voir cette partie, pas la modifier.
+          </p>
+          <div className="[&_form]:pointer-events-none [&_form]:opacity-60">{children}</div>
+        </div>
+      ) : null}
+      {denied || readOnly ? null : children}
     </AdminShell>
   );
 }
