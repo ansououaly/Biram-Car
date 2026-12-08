@@ -426,6 +426,7 @@ export type AdminReservationDetail = {
   createdAt: string;
   vehicleId: string;
   vehicle: string;
+  vehicleAvailability: VehicleAvailability | null;
   customerId: string;
   customer: string;
   email: string;
@@ -456,7 +457,7 @@ export async function getAdminReservation(id: string): Promise<
   }
 
   const [vehicle, customer] = await Promise.all([
-    supabase.from("vehicles").select("brand, model").eq("id", data.vehicle_id).maybeSingle(),
+    supabase.from("vehicles").select("brand, model, availability").eq("id", data.vehicle_id).maybeSingle(),
     supabase.from("customers").select("full_name, email, phone").eq("id", data.customer_id).maybeSingle(),
   ]);
 
@@ -475,6 +476,7 @@ export async function getAdminReservation(id: string): Promise<
       createdAt: data.created_at,
       vehicleId: data.vehicle_id,
       vehicle: vehicle.data ? `${vehicle.data.brand} ${vehicle.data.model}` : "Véhicule inconnu",
+      vehicleAvailability: vehicle.data?.availability ?? null,
       customerId: data.customer_id,
       customer: customer.data.full_name,
       email: customer.data.email,
@@ -490,6 +492,7 @@ export type AdminCustomerDetail = {
   phone: string;
   createdAt: string;
   reservations: AdminRentalRow[];
+  sales: { id: string; vehicle: string; status: SaleStatus }[];
 };
 
 export async function getAdminCustomer(id: string): Promise<
@@ -515,21 +518,29 @@ export async function getAdminCustomer(id: string): Promise<
     return { ok: false, status: "missing" };
   }
 
-  const history = await supabase
-    .from("rental_requests")
-    .select("id, vehicle_id, customer_id, start_date, end_date, status, created_at")
-    .eq("customer_id", data.id)
-    .order("created_at", { ascending: false })
-    .limit(LIST_LIMIT);
+  const [history, sales] = await Promise.all([
+    supabase
+      .from("rental_requests")
+      .select("id, vehicle_id, customer_id, start_date, end_date, status, created_at")
+      .eq("customer_id", data.id)
+      .order("created_at", { ascending: false })
+      .limit(LIST_LIMIT),
+    supabase
+      .from("sale_inquiries")
+      .select("id, vehicle_id, status")
+      .eq("customer_id", data.id)
+      .order("created_at", { ascending: false })
+      .limit(LIST_LIMIT),
+  ]);
 
-  if (history.error || !history.data) {
+  if (history.error || !history.data || sales.error || !sales.data) {
     return { ok: false, status: "unavailable" };
   }
 
-  const names = await vehicleNameMap(
-    supabase,
-    history.data.map((row) => row.vehicle_id),
-  );
+  const names = await vehicleNameMap(supabase, [
+    ...history.data.map((row) => row.vehicle_id),
+    ...sales.data.map((row) => row.vehicle_id),
+  ]);
 
   if (!names) {
     return { ok: false, status: "unavailable" };
@@ -553,6 +564,11 @@ export async function getAdminCustomer(id: string): Promise<
         endDate: row.end_date,
         status: row.status,
         createdAt: row.created_at,
+      })),
+      sales: sales.data.map((row) => ({
+        id: row.id,
+        vehicle: names.get(row.vehicle_id) ?? "Véhicule inconnu",
+        status: row.status,
       })),
     },
   };
@@ -1270,6 +1286,150 @@ function followUpRow(input: {
     balance: paymentBalance(input.expected, received),
     installments,
   };
+}
+
+export type InvoiceDossier = PaymentFollowUp & {
+  email: string;
+  phone: string;
+  vehicleYear: number;
+};
+
+export async function getInvoiceDossier(
+  kind: "rental" | "sale",
+  id: string,
+): Promise<{ ok: true; dossier: InvoiceDossier } | { ok: false; status: "missing" | "unavailable" }> {
+  if (!isUuid(id)) {
+    return { ok: false, status: "missing" };
+  }
+
+  const supabase = await createSupabaseServerClient();
+
+  if (kind === "rental") {
+    const rental = await supabase
+      .from("rental_requests")
+      .select("id, vehicle_id, customer_id, start_date, end_date, status")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (rental.error) {
+      return { ok: false, status: "unavailable" };
+    }
+
+    if (!rental.data) {
+      return { ok: false, status: "missing" };
+    }
+
+    const loaded = await loadInvoiceParties(supabase, rental.data.customer_id, rental.data.vehicle_id);
+
+    if (!loaded.ok) {
+      return loaded;
+    }
+
+    const payments = await supabase
+      .from("payments")
+      .select("id, amount, status, paid_at, created_at, rental_request_id, sale_inquiry_id")
+      .eq("rental_request_id", id)
+      .order("created_at", { ascending: true });
+
+    if (payments.error || !payments.data) {
+      return { ok: false, status: "unavailable" };
+    }
+
+    const days = inclusiveDays(rental.data.start_date, rental.data.end_date);
+    const daily = loaded.vehicle.rental_price_per_day;
+    const row = followUpRow({
+      id: rental.data.id,
+      kind: "rental",
+      customer: loaded.customer.full_name,
+      vehicle: `${loaded.vehicle.brand} ${loaded.vehicle.model}`,
+      status: rental.data.status,
+      startDate: rental.data.start_date,
+      endDate: rental.data.end_date,
+      dailyPrice: daily,
+      days,
+      expected: daily == null || days == null ? null : daily * days,
+      payments: payments.data,
+    });
+
+    return {
+      ok: true,
+      dossier: { ...row, email: loaded.customer.email, phone: loaded.customer.phone, vehicleYear: loaded.vehicle.year },
+    };
+  }
+
+  const sale = await supabase
+    .from("sale_inquiries")
+    .select("id, vehicle_id, customer_id, status")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (sale.error) {
+    return { ok: false, status: "unavailable" };
+  }
+
+  if (!sale.data) {
+    return { ok: false, status: "missing" };
+  }
+
+  const loaded = await loadInvoiceParties(supabase, sale.data.customer_id, sale.data.vehicle_id);
+
+  if (!loaded.ok) {
+    return loaded;
+  }
+
+  const payments = await supabase
+    .from("payments")
+    .select("id, amount, status, paid_at, created_at, rental_request_id, sale_inquiry_id")
+    .eq("sale_inquiry_id", id)
+    .order("created_at", { ascending: true });
+
+  if (payments.error || !payments.data) {
+    return { ok: false, status: "unavailable" };
+  }
+
+  const row = followUpRow({
+    id: sale.data.id,
+    kind: "sale",
+    customer: loaded.customer.full_name,
+    vehicle: `${loaded.vehicle.brand} ${loaded.vehicle.model}`,
+    status: sale.data.status,
+    startDate: null,
+    endDate: null,
+    dailyPrice: null,
+    days: null,
+    expected: loaded.vehicle.sale_price,
+    payments: payments.data,
+  });
+
+  return {
+    ok: true,
+    dossier: { ...row, email: loaded.customer.email, phone: loaded.customer.phone, vehicleYear: loaded.vehicle.year },
+  };
+}
+
+async function loadInvoiceParties(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  customerId: string,
+  vehicleId: string,
+) {
+  const [customer, vehicle] = await Promise.all([
+    supabase.from("customers").select("full_name, email, phone").eq("id", customerId).maybeSingle(),
+    supabase
+      .from("vehicles")
+      .select("brand, model, year, rental_price_per_day, sale_price")
+      .eq("id", vehicleId)
+      .maybeSingle(),
+  ]);
+
+  if (customer.error || vehicle.error) {
+    return { ok: false as const, status: "unavailable" as const };
+  }
+
+  if (!customer.data || !vehicle.data) {
+    return { ok: false as const, status: "missing" as const };
+  }
+
+  return { ok: true as const, customer: customer.data, vehicle: vehicle.data };
 }
 
 function paymentBalance(expected: number | null, received: number): PaymentBalance {

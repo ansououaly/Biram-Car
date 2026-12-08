@@ -8,9 +8,10 @@ import { StatusActions } from "@/components/admin/status-actions";
 import { noticeMessage } from "@/lib/admin/notices";
 import { getAdminReservation } from "@/lib/admin/queries";
 import { formatDate } from "@/lib/format";
-import { RENTAL_STATUS_LABELS } from "@/lib/vehicles/labels";
-import type { RentalStatus } from "@/types/domain";
-import { setRentalStatus } from "@/app/(admin)/admin/locations/actions";
+import { AVAILABILITY_LABELS, RENTAL_STATUS_LABELS } from "@/lib/vehicles/labels";
+import type { RentalStatus, VehicleAvailability } from "@/types/domain";
+import { businessToday } from "@/lib/admin/calendar";
+import { setRentalStatus, startDueRentals } from "@/app/(admin)/admin/locations/actions";
 
 type ReservationPageProps = {
   params: Promise<{ id: string }>;
@@ -28,6 +29,7 @@ const RENTAL_ACTIONS: Record<RentalStatus, { value: string; label: string }[]> =
   ],
   in_progress: [
     { value: "completed", label: "Clôturer" },
+    { value: "confirmed", label: "Pas en service" },
     { value: "cancelled", label: "Annuler" },
   ],
   completed: [],
@@ -49,7 +51,9 @@ export default function ReservationPage({ params, searchParams }: ReservationPag
 
 async function ReservationDetail({ params, searchParams }: ReservationPageProps) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
+  await startDueRentals();
   const result = await getAdminReservation(id);
+  const today = businessToday();
   const notice = noticeMessage(query.notice);
 
   if (!result.ok && result.status === "missing") {
@@ -80,6 +84,7 @@ async function ReservationDetail({ params, searchParams }: ReservationPageProps)
           </div>
           <p className="text-sm text-foreground">Départ : {formatDate(reservation.startDate)}</p>
           <p className="text-sm text-foreground">Retour : {formatDate(reservation.endDate)}</p>
+          {stayNote(reservation, today)}
           <p className="text-sm text-muted-foreground">Demandée le {formatDate(reservation.createdAt)}</p>
           <p className="text-sm text-foreground">{reservation.message || "Aucun message."}</p>
           <Link href={`/admin/vehicules/${reservation.vehicleId}`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
@@ -104,4 +109,43 @@ async function ReservationDetail({ params, searchParams }: ReservationPageProps)
       />
     </ModuleFrame>
   );
+}
+
+function stayNote(
+  reservation: {
+    status: RentalStatus;
+    startDate: string;
+    endDate: string;
+    vehicleAvailability: VehicleAvailability | null;
+  },
+  today: string,
+) {
+  const due = reservation.startDate <= today && reservation.endDate >= today;
+
+  if (!due) {
+    return null;
+  }
+
+  if (reservation.status === "in_progress") {
+    return (
+      <p className="text-sm text-foreground">
+        Cette location est en cours depuis la date de départ. Si le véhicule n'est pas sorti, choisissez Pas en service.
+      </p>
+    );
+  }
+
+  if (
+    reservation.status === "confirmed" &&
+    (reservation.vehicleAvailability === "maintenance" ||
+      reservation.vehicleAvailability === "sold" ||
+      reservation.vehicleAvailability === "unavailable")
+  ) {
+    return (
+      <p className="text-sm text-foreground">
+        {`La date de départ est arrivée. Le véhicule est ${AVAILABILITY_LABELS[reservation.vehicleAvailability].toLowerCase()}, donc la location reste confirmée. Vous pouvez modifier son statut.`}
+      </p>
+    );
+  }
+
+  return null;
 }

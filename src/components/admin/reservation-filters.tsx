@@ -42,7 +42,7 @@ export function ReservationFilters({
   }
 
   return (
-    <form key={formKey} onSubmit={onSubmit} className="grid gap-4 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
+    <form key={formKey} onSubmit={onSubmit} className="grid gap-4 rounded-3xl border border-border bg-card p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] sm:grid-cols-2 lg:grid-cols-4">
       <div className={fieldClass}>
         <label className={labelClass} htmlFor="q">
           Client ou véhicule
@@ -75,7 +75,7 @@ export function ReservationFilters({
         <input id="to" name="to" type="date" defaultValue={filters.to ?? ""} className={controlClass} />
       </div>
       <div className="flex items-end gap-3 sm:col-span-2 lg:col-span-4">
-        <button type="submit" className="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">
+        <button type="submit" className="h-11 rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground">
           Filtrer
         </button>
         <button

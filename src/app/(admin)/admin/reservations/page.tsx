@@ -7,8 +7,8 @@ import { CalendarCheck, CalendarDays, Clock, LogIn, LogOut, Plus, Table2 } from 
 
 import { ReservationCalendar } from "@/components/admin/reservation-calendar";
 import { ReservationFilters } from "@/components/admin/reservation-filters";
-import { DataTable, ListNote, QueryMessage, StatusBadge } from "@/components/admin/module-frame";
-import { StatusActions } from "@/components/admin/status-actions";
+import { ReservationTable } from "@/components/admin/reservation-table";
+import { ListNote, QueryMessage } from "@/components/admin/module-frame";
 import { businessToday, monthDays, readMonth, shiftMonth } from "@/lib/admin/calendar";
 import { firstParam, noticeMessage } from "@/lib/admin/notices";
 import {
@@ -18,9 +18,8 @@ import {
   type AdminRentalFilters,
 } from "@/lib/admin/queries";
 import { formatDate } from "@/lib/format";
-import { RENTAL_STATUS_LABELS } from "@/lib/vehicles/labels";
 import { RENTAL_STATUSES, type RentalStatus } from "@/types/domain";
-import { setRentalStatus } from "@/app/(admin)/admin/locations/actions";
+import { setRentalStatus, startDueRentals } from "@/app/(admin)/admin/locations/actions";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -41,6 +40,7 @@ const RENTAL_ACTIONS: Record<RentalStatus, { value: string; label: string }[]> =
   ],
   in_progress: [
     { value: "completed", label: "Clôturer" },
+    { value: "confirmed", label: "Pas en service" },
     { value: "cancelled", label: "Annuler" },
   ],
   completed: [],
@@ -63,6 +63,7 @@ async function ReservationBoard({ searchParams }: { searchParams: SearchParams }
   const view = firstParam(params.view) === "table" ? "table" : "calendar";
   const days = monthDays(month);
   const notice = noticeMessage(params.notice);
+  const due = await startDueRentals();
   const [pulse, calendar, table] = await Promise.all([
     getReservationPulse(today),
     view === "calendar" ? getFleetCalendar(days[0], days[days.length - 1]) : Promise.resolve(null),
@@ -78,7 +79,7 @@ async function ReservationBoard({ searchParams }: { searchParams: SearchParams }
         <div>
           <h1 className="text-3xl text-foreground">Réservations</h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-            Planning de la flotte et suivi des demandes. La confirmation vérifie les dates déjà prises.
+            Planning de la flotte et suivi des demandes. Une location confirmée passe en cours à sa date de départ. Si le véhicule n'est pas en service, son statut reste modifiable.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -99,6 +100,11 @@ async function ReservationBoard({ searchParams }: { searchParams: SearchParams }
         </div>
       </div>
       {notice ? <QueryMessage message={notice} /> : null}
+      {due.held > 0 ? (
+        <QueryMessage
+          message={`${due.held} location${due.held > 1 ? "s" : ""} confirmée${due.held > 1 ? "s" : ""} ${due.held > 1 ? "sont" : "est"} à la date de départ, mais le véhicule n'est pas en service. Le statut n'a pas été changé : vous pouvez le modifier.`}
+        />
+      ) : null}
       {pulse.ok ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Stat icon={CalendarCheck} label="Réservations actives" value={pulse.pulse.active} hint="Confirmées et en cours" chipClass="bg-blue-50" iconClass="text-blue-600" />
@@ -135,28 +141,7 @@ async function ReservationBoard({ searchParams }: { searchParams: SearchParams }
           {table.ok && table.rows.length > 0 ? (
             <>
               <ListNote shown={table.rows.length} total={table.total} />
-              <DataTable
-                columns={["Véhicule", "Client", "Départ", "Retour", "Statut", "Action"]}
-                rows={table.rows.map((row) => ({
-                  id: row.id,
-                  cells: [
-                    <Link key="vehicle" href={`/admin/reservations/${row.id}`} className="font-medium text-primary underline-offset-4 hover:underline">
-                      {row.vehicle}
-                    </Link>,
-                    row.customer,
-                    formatDate(row.startDate),
-                    formatDate(row.endDate),
-                    <StatusBadge key="status" label={RENTAL_STATUS_LABELS[row.status]} tone={rentalTone(row.status)} />,
-                    <StatusActions
-                      key="action"
-                      action={setRentalStatus}
-                      id={row.id}
-                      options={RENTAL_ACTIONS[row.status]}
-                      returnTo={tableHref}
-                    />,
-                  ],
-                }))}
-              />
+              <ReservationTable rows={table.rows} actions={RENTAL_ACTIONS} action={setRentalStatus} returnTo={tableHref} />
             </>
           ) : null}
         </>
@@ -248,14 +233,3 @@ function isDate(value: string | undefined): value is string {
   return Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value));
 }
 
-function rentalTone(status: RentalStatus) {
-  if (status === "cancelled") {
-    return "danger" as const;
-  }
-
-  if (status === "pending") {
-    return "attention" as const;
-  }
-
-  return "neutral" as const;
-}

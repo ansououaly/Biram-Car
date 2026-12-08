@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { PendingButton } from "@/components/admin/confirm-form";
+import { InvoiceLink } from "@/components/admin/invoice-link";
 import { controlClass, fieldClass, labelClass } from "@/components/admin/controls";
 import { FormShell } from "@/components/admin/form-shell";
-import { DataTable, ModuleFrame, QueryMessage, StatusBadge } from "@/components/admin/module-frame";
+import { DataTable, ModuleFrame, QueryMessage } from "@/components/admin/module-frame";
 import { noticeMessage } from "@/lib/admin/notices";
 import {
   listAdminRentals,
@@ -41,8 +42,14 @@ async function PaymentList({ searchParams }: { searchParams: SearchParams }) {
     listAdminRentals(),
     listAdminSales(),
   ]);
-  const unpaid = followUp.ok ? followUp.rows.filter((row) => row.balance === "unpaid").length : 0;
-  const partial = followUp.ok ? followUp.rows.filter((row) => row.balance === "partial").length : 0;
+  const counts = followUp.ok
+    ? {
+        unpaid: followUp.rows.filter((row) => row.balance === "unpaid").length,
+        partial: followUp.rows.filter((row) => row.balance === "partial").length,
+        settled: followUp.rows.filter((row) => row.balance === "settled").length,
+        unknown: followUp.rows.filter((row) => row.balance === "unknown").length,
+      }
+    : null;
 
   return (
     <ModuleFrame
@@ -51,15 +58,12 @@ async function PaymentList({ searchParams }: { searchParams: SearchParams }) {
     >
       {notice ? <QueryMessage message={notice} /> : null}
       {!followUp.ok ? <QueryMessage message={followUp.message} /> : null}
-      {followUp.ok ? (
-        <div className="flex flex-wrap gap-3 text-sm">
-          <p className="rounded-full bg-destructive/10 px-3 py-1 font-medium text-destructive">
-            {`${unpaid} non payé${unpaid > 1 ? "s" : ""}`}
-          </p>
-          <p className="rounded-full bg-orange-100 px-3 py-1 font-medium text-orange-800">
-            {`${partial} partiel${partial > 1 ? "s" : ""}`}
-          </p>
-          <p className="self-center text-xs text-muted-foreground">Rouge : non payé. Orange : partiel. Vert : soldé.</p>
+      {counts ? (
+        <div className="flex flex-wrap gap-2">
+          <BalanceCount count={counts.unpaid} singular="non payé" plural="non payés" className="bg-red-700 text-white" />
+          <BalanceCount count={counts.partial} singular="partiel" plural="partiels" className="bg-orange-700 text-white" />
+          <BalanceCount count={counts.settled} singular="soldé" plural="soldés" className="bg-emerald-700 text-white" />
+          <BalanceCount count={counts.unknown} singular="sans prix" plural="sans prix" className="bg-amber-400 text-amber-950" />
         </div>
       ) : null}
       {followUp.ok && followUp.rows.length === 0 ? <QueryMessage message="Aucun dossier à encaisser." /> : null}
@@ -103,7 +107,7 @@ async function PaymentList({ searchParams }: { searchParams: SearchParams }) {
               id: row.id,
               cells: [
                 formatPrice(row.amount),
-                <StatusBadge key="status" label={PAYMENT_STATUS_LABELS[row.status]} tone={paymentTone(row.status)} />,
+                <PaymentStatusChip key="status" status={row.status} />,
                 row.paid_at ? formatDate(row.paid_at) : "—",
                 <PaymentEditor
                   key="edit"
@@ -129,28 +133,47 @@ function DossierLedger({ dossier }: { dossier: PaymentFollowUp }) {
       ? RENTAL_STATUS_LABELS[dossier.status as keyof typeof RENTAL_STATUS_LABELS]
       : SALE_STATUS_LABELS[dossier.status as keyof typeof SALE_STATUS_LABELS];
 
+  const progress =
+    dossier.expected != null && dossier.expected > 0
+      ? Math.min(100, Math.round((dossier.received / dossier.expected) * 100))
+      : null;
+
   return (
-    <article className={`grid gap-4 rounded-3xl p-5 sm:p-7 ${BALANCE_SURFACE[dossier.balance]}`}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-2xl text-primary">{dossier.customer}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {dossier.kind === "rental" ? "Location" : "Vente"} · {dossier.vehicle} · {statusLabel}
-          </p>
-          {dossier.startDate && dossier.endDate ? (
-            <p className="mt-1 text-sm text-muted-foreground">
-              {formatDate(dossier.startDate)} → {formatDate(dossier.endDate)}
-              {dossier.days != null ? ` · ${dossier.days} jour${dossier.days > 1 ? "s" : ""}` : ""}
-            </p>
-          ) : null}
+    <article className={`overflow-hidden rounded-3xl border bg-white shadow-[0_8px_24px_rgba(28,25,23,0.04)] ${BALANCE_BORDER[dossier.balance]}`}>
+      <div className={`flex items-center justify-between gap-3 px-5 py-2.5 sm:px-7 ${BALANCE_BAND[dossier.balance]}`}>
+        <p className="text-xs font-semibold tracking-[0.14em] uppercase">{BALANCE_LABELS[dossier.balance]}</p>
+        <div className="flex items-center gap-3">
+          <p className="text-xs font-medium">{dossier.kind === "rental" ? "Location" : "Vente"}</p>
+          <InvoiceLink
+            kind={dossier.kind}
+            id={dossier.id}
+            className="inline-flex rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#0b1f3a]"
+          />
         </div>
-        <StatusBadge label={BALANCE_LABELS[dossier.balance]} tone={balanceTone(dossier.balance)} />
+      </div>
+      <div className="grid gap-5 p-5 sm:p-7">
+      <div>
+        <h2 className="text-2xl text-primary">{dossier.customer}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {dossier.vehicle} · {statusLabel}
+        </p>
+        {dossier.startDate && dossier.endDate ? (
+          <p className="mt-1 text-sm text-muted-foreground">
+            {formatDate(dossier.startDate)} → {formatDate(dossier.endDate)}
+            {dossier.days != null ? ` · ${dossier.days} jour${dossier.days > 1 ? "s" : ""}` : ""}
+          </p>
+        ) : null}
       </div>
       <p className="text-sm text-foreground">{calculationText(dossier)}</p>
+      {progress == null ? null : (
+        <div className="h-2.5 overflow-hidden rounded-full bg-stone-100">
+          <span className={`block h-full ${BALANCE_FILL[dossier.balance]}`} style={{ width: `${progress}%` }} />
+        </div>
+      )}
       <dl className="grid gap-3 sm:grid-cols-3">
-        <SummaryItem label="Dû" value={dossier.expected == null ? "—" : formatPrice(dossier.expected)} />
-        <SummaryItem label="Cumul encaissé" value={formatPrice(dossier.received)} />
-        <SummaryItem label="Reste" value={remainder == null ? "—" : formatPrice(remainder)} />
+        <SummaryItem label="Dû" value={dossier.expected == null ? "—" : formatPrice(dossier.expected)} tone="border-stone-200 bg-stone-50 text-stone-900" />
+        <SummaryItem label="Cumul encaissé" value={formatPrice(dossier.received)} tone="border-emerald-200 bg-emerald-50 text-emerald-950" />
+        <SummaryItem label="Reste" value={remainder == null ? "—" : formatPrice(remainder)} tone={BALANCE_REMAINDER[dossier.balance]} emphasis />
       </dl>
       {dossier.installments.length === 0 ? (
         <p className="text-sm text-muted-foreground">Aucun versement. Le reste est égal au montant dû.</p>
@@ -175,9 +198,9 @@ function DossierLedger({ dossier }: { dossier: PaymentFollowUp }) {
                   <td className="py-3 pr-3">{formatDate(payment.paidAt ?? payment.createdAt)}</td>
                   <td className="py-3 pr-3">{formatPrice(payment.amount)}</td>
                   <td className="py-3 pr-3">
-                    <StatusBadge label={PAYMENT_STATUS_LABELS[payment.status]} tone={paymentTone(payment.status)} />
+                    <PaymentStatusChip status={payment.status} />
                     {payment.counted ? null : (
-                      <p className="mt-1 text-xs text-muted-foreground">Hors cumul</p>
+                      <p className="mt-1 text-xs font-medium text-amber-800">Hors cumul</p>
                     )}
                   </td>
                   <td className="py-3 pr-3">{payment.cumulative == null ? "—" : formatPrice(payment.cumulative)}</td>
@@ -197,6 +220,7 @@ function DossierLedger({ dossier }: { dossier: PaymentFollowUp }) {
           </table>
         </div>
       )}
+      </div>
     </article>
   );
 }
@@ -217,12 +241,48 @@ function calculationText(dossier: PaymentFollowUp) {
   return `Prix de vente = ${formatPrice(dossier.expected)}`;
 }
 
-function SummaryItem({ label, value }: { label: string; value: string }) {
+function SummaryItem({
+  label,
+  value,
+  tone,
+  emphasis = false,
+}: {
+  label: string;
+  value: string;
+  tone: string;
+  emphasis?: boolean;
+}) {
   return (
-    <div className="rounded-lg bg-background px-3 py-2">
-      <dt className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</dt>
-      <dd className="mt-1 text-base font-medium text-primary">{value}</dd>
+    <div className={`rounded-2xl border px-4 py-3 ${tone}`}>
+      <dt className="text-xs font-semibold tracking-wide uppercase">{label}</dt>
+      <dd className={emphasis ? "mt-1 font-heading text-2xl tracking-tight" : "mt-1 text-base font-semibold"}>{value}</dd>
     </div>
+  );
+}
+
+function BalanceCount({
+  count,
+  singular,
+  plural,
+  className,
+}: {
+  count: number;
+  singular: string;
+  plural: string;
+  className: string;
+}) {
+  return (
+    <p className={`rounded-full px-3 py-1 text-sm font-semibold ${className}`}>
+      {`${count} ${count > 1 ? plural : singular}`}
+    </p>
+  );
+}
+
+function PaymentStatusChip({ status }: { status: PaymentStatus }) {
+  return (
+    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${PAYMENT_STATUS_STYLE[status]}`}>
+      {PAYMENT_STATUS_LABELS[status]}
+    </span>
   );
 }
 
@@ -276,36 +336,40 @@ const BALANCE_LABELS: Record<PaymentBalance, string> = {
   unknown: "Prix non renseigné",
 };
 
-const BALANCE_SURFACE: Record<PaymentBalance, string> = {
-  unpaid: "border-l-4 border-red-700 bg-red-50 ring-red-200",
-  partial: "border-l-4 border-orange-600 bg-orange-50 ring-orange-200",
-  settled: "border-l-4 border-emerald-700 bg-emerald-50 ring-emerald-200",
-  unknown: "border-l-4 border-amber-600 bg-amber-50 ring-amber-200",
+const BALANCE_BORDER: Record<PaymentBalance, string> = {
+  unpaid: "border-red-200",
+  partial: "border-orange-200",
+  settled: "border-emerald-200",
+  unknown: "border-amber-200",
 };
 
-function balanceTone(balance: PaymentBalance) {
-  if (balance === "unpaid") {
-    return "danger" as const;
-  }
+const BALANCE_BAND: Record<PaymentBalance, string> = {
+  unpaid: "bg-red-700 text-white",
+  partial: "bg-orange-700 text-white",
+  settled: "bg-emerald-700 text-white",
+  unknown: "bg-amber-400 text-amber-950",
+};
 
-  if (balance === "partial" || balance === "unknown") {
-    return "attention" as const;
-  }
+const BALANCE_FILL: Record<PaymentBalance, string> = {
+  unpaid: "bg-red-600",
+  partial: "bg-orange-600",
+  settled: "bg-emerald-600",
+  unknown: "bg-amber-500",
+};
 
-  return "neutral" as const;
-}
+const BALANCE_REMAINDER: Record<PaymentBalance, string> = {
+  unpaid: "border-red-200 bg-red-50 text-red-950",
+  partial: "border-orange-200 bg-orange-50 text-orange-950",
+  settled: "border-emerald-200 bg-emerald-50 text-emerald-950",
+  unknown: "border-amber-200 bg-amber-50 text-amber-950",
+};
 
-function paymentTone(status: PaymentStatus) {
-  if (status === "cancelled" || status === "refunded") {
-    return "danger" as const;
-  }
-
-  if (status === "pending") {
-    return "attention" as const;
-  }
-
-  return "neutral" as const;
-}
+const PAYMENT_STATUS_STYLE: Record<PaymentStatus, string> = {
+  paid: "bg-emerald-700 text-white",
+  pending: "bg-amber-100 text-amber-950",
+  refunded: "bg-rose-100 text-rose-900",
+  cancelled: "bg-slate-200 text-slate-800",
+};
 
 function TextField({ label, name, type = "text" }: { label: string; name: string; type?: string }) {
   return (

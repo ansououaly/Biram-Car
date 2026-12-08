@@ -22,6 +22,27 @@ const SHORTCUTS = [
   { href: "/admin/depenses", label: "Dépenses" },
 ] as const;
 
+const RESULT_TONE = {
+  surplus: {
+    surface: "border-emerald-200 bg-emerald-50",
+    label: "text-emerald-800",
+    value: "text-emerald-950",
+    note: "text-emerald-900/80",
+  },
+  deficit: {
+    surface: "border-rose-200 bg-rose-50",
+    label: "text-rose-800",
+    value: "text-rose-950",
+    note: "text-rose-900/80",
+  },
+  balance: {
+    surface: "border-slate-200 bg-slate-50",
+    label: "text-slate-700",
+    value: "text-slate-950",
+    note: "text-slate-700",
+  },
+} as const;
+
 export default function AdminPage() {
   return (
     <Suspense fallback={<p className="text-sm text-muted-foreground">Calcul des indicateurs…</p>}>
@@ -53,7 +74,9 @@ async function Overview() {
     vente: point.sale_revenue,
   }));
   const otherVehicles = Math.max(0, stats.total_vehicles - stats.available_vehicles - stats.rented_vehicles - stats.sold_vehicles);
-  const resultLabel = stats.estimated_profit > 0 ? "Excédent" : stats.estimated_profit < 0 ? "Déficit" : "Équilibre";
+  const resultKey = stats.estimated_profit > 0 ? "surplus" : stats.estimated_profit < 0 ? "deficit" : "balance";
+  const resultLabel = resultKey === "surplus" ? "Excédent" : resultKey === "deficit" ? "Déficit" : "Équilibre";
+  const resultTone = RESULT_TONE[resultKey];
   const shortcuts =
     auth.status === "staff" ? SHORTCUTS.filter((item) => canOpenAdminPath(auth, item.href)) : [];
 
@@ -84,16 +107,16 @@ async function Overview() {
       </header>
 
       <div className="grid gap-4 lg:grid-cols-5">
-        <article className="flex flex-col justify-between rounded-3xl bg-[#1c1917] p-6 text-white sm:p-8 lg:col-span-3">
+        <article className={`flex flex-col justify-between rounded-3xl border p-6 sm:p-8 lg:col-span-3 ${resultTone.surface}`}>
           <div>
-            <p className="text-xs font-medium tracking-[0.16em] text-white/55 uppercase">{resultLabel}</p>
-            <p className="mt-4 font-heading text-4xl tracking-tight sm:text-5xl">{formatPrice(stats.estimated_profit)}</p>
-            <p className="mt-3 max-w-sm text-sm text-white/65">Recettes encaissées moins les dépenses enregistrées.</p>
+            <p className={`text-xs font-semibold tracking-[0.16em] uppercase ${resultTone.label}`}>{resultLabel}</p>
+            <p className={`mt-4 font-heading text-4xl tracking-tight sm:text-5xl ${resultTone.value}`}>{formatPrice(stats.estimated_profit)}</p>
+            <p className={`mt-3 max-w-sm text-sm ${resultTone.note}`}>Recettes encaissées moins les dépenses enregistrées.</p>
           </div>
-          <dl className="mt-8 grid gap-4 border-t border-white/10 pt-6 sm:grid-cols-3">
-            <MoneyItem label="Locations" value={formatPrice(stats.rental_revenue)} />
-            <MoneyItem label="Ventes" value={formatPrice(stats.sale_revenue)} />
-            <MoneyItem label="Dépenses" value={formatPrice(stats.total_expenses)} />
+          <dl className="mt-8 grid gap-3 sm:grid-cols-3">
+            <MoneyItem label="Locations" value={formatPrice(stats.rental_revenue)} swatch="bg-emerald-700" tone="border-emerald-200 text-emerald-950" />
+            <MoneyItem label="Ventes" value={formatPrice(stats.sale_revenue)} swatch="bg-orange-700" tone="border-orange-200 text-orange-950" />
+            <MoneyItem label="Dépenses" value={formatPrice(stats.total_expenses)} swatch="bg-rose-700" tone="border-rose-200 text-rose-950" />
           </dl>
         </article>
 
@@ -104,17 +127,17 @@ async function Overview() {
             <p className="mt-6 font-heading text-3xl tracking-tight text-primary">{formatPrice(revenue)}</p>
           </div>
           <div className="mt-6">
-            <div className="flex h-2 overflow-hidden rounded-full bg-muted">
+            <div className="flex h-3 overflow-hidden rounded-full bg-muted">
               {rentalShare === null ? null : (
                 <>
-                  <span className="bg-[#1c1917]" style={{ width: `${rentalShare}%` }} />
-                  <span className="bg-[#c2410c]" style={{ width: `${100 - rentalShare}%` }} />
+                  <span className="bg-emerald-700" style={{ width: `${rentalShare}%` }} />
+                  <span className="bg-orange-700" style={{ width: `${100 - rentalShare}%` }} />
                 </>
               )}
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-              <ShareItem label="Locations" value={rentalShare === null ? "—" : `${rentalShare} %`} swatch="bg-[#1c1917]" />
-              <ShareItem label="Ventes" value={rentalShare === null ? "—" : `${100 - rentalShare} %`} swatch="bg-[#c2410c]" />
+              <ShareItem label="Locations" value={rentalShare === null ? "—" : `${rentalShare} %`} swatch="bg-emerald-700" />
+              <ShareItem label="Ventes" value={rentalShare === null ? "—" : `${100 - rentalShare} %`} swatch="bg-orange-700" />
             </dl>
           </div>
         </article>
@@ -126,21 +149,21 @@ async function Overview() {
             <h2 className="text-lg text-primary">Parc</h2>
             <p className="mt-1 text-sm text-muted-foreground">{stats.total_vehicles} véhicule{stats.total_vehicles > 1 ? "s" : ""} au total.</p>
           </div>
-          <p className="text-sm text-muted-foreground">
+          <p className={`text-sm ${stats.pending_rentals > 0 ? "font-medium text-amber-800" : "text-muted-foreground"}`}>
             {stats.pending_rentals} location{stats.pending_rentals > 1 ? "s" : ""} en attente
           </p>
         </div>
-        <div className="mt-5 flex h-2 overflow-hidden rounded-full bg-muted">
-          <FleetSegment count={stats.available_vehicles} total={stats.total_vehicles} className="bg-[#1c1917]" />
-          <FleetSegment count={stats.rented_vehicles} total={stats.total_vehicles} className="bg-[#78716c]" />
-          <FleetSegment count={stats.sold_vehicles} total={stats.total_vehicles} className="bg-[#d6d3d1]" />
-          <FleetSegment count={otherVehicles} total={stats.total_vehicles} className="bg-[#e7e5e4]" />
+        <div className="mt-5 flex h-3 overflow-hidden rounded-full bg-muted">
+          <FleetSegment count={stats.available_vehicles} total={stats.total_vehicles} className="bg-sky-700" />
+          <FleetSegment count={stats.rented_vehicles} total={stats.total_vehicles} className="bg-emerald-600" />
+          <FleetSegment count={stats.sold_vehicles} total={stats.total_vehicles} className="bg-orange-600" />
+          <FleetSegment count={otherVehicles} total={stats.total_vehicles} className="bg-slate-500" />
         </div>
         <dl className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <FleetItem label="Disponibles" value={stats.available_vehicles} swatch="bg-[#1c1917]" />
-          <FleetItem label="En location" value={stats.rented_vehicles} swatch="bg-[#78716c]" />
-          <FleetItem label="Vendus" value={stats.sold_vehicles} swatch="bg-[#d6d3d1]" />
-          <FleetItem label="Autres" value={otherVehicles} swatch="bg-[#e7e5e4]" />
+          <FleetItem label="Disponibles" value={stats.available_vehicles} swatch="bg-sky-700" />
+          <FleetItem label="En location" value={stats.rented_vehicles} swatch="bg-emerald-600" />
+          <FleetItem label="Vendus" value={stats.sold_vehicles} swatch="bg-orange-600" />
+          <FleetItem label="Autres" value={otherVehicles} swatch="bg-slate-500" />
         </dl>
       </article>
 
@@ -151,8 +174,8 @@ async function Overview() {
             <p className="mt-1 text-sm text-muted-foreground">Locations et ventes encaissées, mois par mois.</p>
           </div>
           <p className="flex items-center gap-4 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-2"><span className="size-2 rounded-full bg-[#1c1917]" />Locations</span>
-            <span className="inline-flex items-center gap-2"><span className="size-2 rounded-full bg-[#c2410c]" />Ventes</span>
+            <span className="inline-flex items-center gap-2"><span className="size-2.5 rounded-full bg-emerald-700" />Locations</span>
+            <span className="inline-flex items-center gap-2"><span className="size-2.5 rounded-full bg-orange-700" />Ventes</span>
           </p>
         </div>
         <div className="mt-6">
@@ -167,11 +190,24 @@ async function Overview() {
   );
 }
 
-function MoneyItem({ label, value }: { label: string; value: string }) {
+function MoneyItem({
+  label,
+  value,
+  swatch,
+  tone,
+}: {
+  label: string;
+  value: string;
+  swatch: string;
+  tone: string;
+}) {
   return (
-    <div>
-      <dt className="text-xs tracking-wide text-white/50 uppercase">{label}</dt>
-      <dd className="mt-1 text-sm font-medium text-white">{value}</dd>
+    <div className={`rounded-2xl border bg-white px-3 py-3 ${tone}`}>
+      <dt className="flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
+        <span className={`size-2.5 rounded-full ${swatch}`} />
+        {label}
+      </dt>
+      <dd className="mt-1 text-sm font-semibold">{value}</dd>
     </div>
   );
 }
@@ -180,7 +216,7 @@ function ShareItem({ label, value, swatch }: { label: string; value: string; swa
   return (
     <div>
       <dt className="flex items-center gap-2 text-muted-foreground">
-        <span className={`size-2 rounded-full ${swatch}`} />
+        <span className={`size-2.5 rounded-full ${swatch}`} />
         {label}
       </dt>
       <dd className="mt-1 font-medium text-primary">{value}</dd>
@@ -192,7 +228,7 @@ function FleetItem({ label, value, swatch }: { label: string; value: number; swa
   return (
     <div>
       <dt className="flex items-center gap-2 text-sm text-muted-foreground">
-        <span className={`size-2 rounded-full ring-1 ring-black/10 ${swatch}`} />
+        <span className={`size-2.5 rounded-full ${swatch}`} />
         {label}
       </dt>
       <dd className="mt-1 font-heading text-2xl text-primary">{value}</dd>

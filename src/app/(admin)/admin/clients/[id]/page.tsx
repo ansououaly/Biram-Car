@@ -3,11 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { InvoiceLink } from "@/components/admin/invoice-link";
 import { DataTable, ModuleFrame, QueryMessage, StatusBadge } from "@/components/admin/module-frame";
+import { canAccess } from "@/lib/auth/access";
+import { getAuthState } from "@/lib/auth/session";
 import { getAdminCustomer } from "@/lib/admin/queries";
 import { formatDate } from "@/lib/format";
-import { RENTAL_STATUS_LABELS } from "@/lib/vehicles/labels";
-import type { RentalStatus } from "@/types/domain";
+import { RENTAL_STATUS_LABELS, SALE_STATUS_LABELS } from "@/lib/vehicles/labels";
+import type { RentalStatus, SaleStatus } from "@/types/domain";
 
 type CustomerPageProps = {
   params: Promise<{ id: string }>;
@@ -28,7 +31,8 @@ export default function CustomerPage({ params }: CustomerPageProps) {
 
 async function CustomerDetail({ params }: CustomerPageProps) {
   const { id } = await params;
-  const result = await getAdminCustomer(id);
+  const [result, auth] = await Promise.all([getAdminCustomer(id), getAuthState()]);
+  const canInvoice = auth.status === "staff" && canAccess(auth, "payments", "view");
 
   if (!result.ok && result.status === "missing") {
     notFound();
@@ -45,7 +49,7 @@ async function CustomerDetail({ params }: CustomerPageProps) {
   const customer = result.customer;
 
   return (
-    <ModuleFrame title={customer.fullName} description="Coordonnées et historique des demandes de location.">
+    <ModuleFrame title={customer.fullName} description="Coordonnées, locations et ventes. La facture reprend le dossier et les versements enregistrés.">
       <Link href="/admin/clients" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
         Retour aux clients
       </Link>
@@ -54,11 +58,11 @@ async function CustomerDetail({ params }: CustomerPageProps) {
         <p className="text-sm text-foreground">{customer.phone}</p>
         <p className="text-sm text-muted-foreground">Créé le {formatDate(customer.createdAt)}</p>
       </section>
-      <h2 className="text-2xl text-primary">Historique</h2>
+      <h2 className="text-2xl text-primary">Locations</h2>
       {customer.reservations.length === 0 ? <QueryMessage message="Aucune demande de location pour ce client." /> : null}
       {customer.reservations.length > 0 ? (
         <DataTable
-          columns={["Véhicule", "Départ", "Retour", "Statut"]}
+          columns={canInvoice ? ["Véhicule", "Départ", "Retour", "Statut", "Facture"] : ["Véhicule", "Départ", "Retour", "Statut"]}
           rows={customer.reservations.map((row) => ({
             id: row.id,
             cells: [
@@ -68,6 +72,22 @@ async function CustomerDetail({ params }: CustomerPageProps) {
               formatDate(row.startDate),
               formatDate(row.endDate),
               <StatusBadge key="status" label={RENTAL_STATUS_LABELS[row.status]} tone={tone(row.status)} />,
+              ...(canInvoice ? [<InvoiceLink key="invoice" kind="rental" id={row.id} />] : []),
+            ],
+          }))}
+        />
+      ) : null}
+      <h2 className="text-2xl text-primary">Ventes</h2>
+      {customer.sales.length === 0 ? <QueryMessage message="Aucune demande de vente pour ce client." /> : null}
+      {customer.sales.length > 0 ? (
+        <DataTable
+          columns={canInvoice ? ["Véhicule", "Statut", "Facture"] : ["Véhicule", "Statut"]}
+          rows={customer.sales.map((row) => ({
+            id: row.id,
+            cells: [
+              row.vehicle,
+              <StatusBadge key="status" label={SALE_STATUS_LABELS[row.status]} tone={saleTone(row.status)} />,
+              ...(canInvoice ? [<InvoiceLink key="invoice" kind="sale" id={row.id} />] : []),
             ],
           }))}
         />
@@ -82,6 +102,18 @@ function tone(status: RentalStatus) {
   }
 
   if (status === "pending") {
+    return "attention" as const;
+  }
+
+  return "neutral" as const;
+}
+
+function saleTone(status: SaleStatus) {
+  if (status === "cancelled") {
+    return "danger" as const;
+  }
+
+  if (status === "new" || status === "contacted") {
     return "attention" as const;
   }
 

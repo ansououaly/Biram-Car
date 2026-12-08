@@ -1,19 +1,85 @@
 "use server";
 
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 
+import { businessToday } from "@/lib/admin/calendar";
 import { requireStaff } from "@/lib/admin/guard";
 import { revalidateAdmin, revalidateVehicles } from "@/lib/admin/revalidate";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { RENTAL_STATUSES, type RentalStatus } from "@/types/domain";
+import { RENTAL_STATUSES, type RentalStatus, type VehicleAvailability } from "@/types/domain";
 
 const NEXT_STATUS: Record<RentalStatus, RentalStatus[]> = {
   pending: ["confirmed", "cancelled"],
   confirmed: ["in_progress", "cancelled"],
-  in_progress: ["completed", "cancelled"],
+  in_progress: ["completed", "cancelled", "confirmed"],
   completed: [],
   cancelled: [],
 };
+
+const OUT_OF_SERVICE: VehicleAvailability[] = ["maintenance", "sold", "unavailable"];
+
+export async function startDueRentals() {
+  const access = await requireStaff("reservations");
+
+  if (!access.ok) {
+    return { held: 0 };
+  }
+
+  const today = businessToday();
+  const { data, error } = await access.supabase
+    .from("rental_requests")
+    .select("id, vehicle_id")
+    .eq("status", "confirmed")
+    .lte("start_date", today)
+    .gte("end_date", today);
+
+  if (error || !data || data.length === 0) {
+    return { held: 0 };
+  }
+
+  const vehicleIds = [...new Set(data.map((row) => row.vehicle_id))];
+  const { data: vehicles, error: vehicleError } = await access.supabase
+    .from("vehicles")
+    .select("id, availability")
+    .in("id", vehicleIds);
+
+  if (vehicleError || !vehicles) {
+    return { held: 0 };
+  }
+
+  const availability = new Map(vehicles.map((vehicle) => [vehicle.id, vehicle.availability]));
+  const ready = data.filter((row) => {
+    const state = availability.get(row.vehicle_id);
+    return state != null && !OUT_OF_SERVICE.includes(state);
+  });
+  const held = data.length - ready.length;
+  let started = false;
+
+  for (const row of ready) {
+    const { error: updateError } = await access.supabase
+      .from("rental_requests")
+      .update({ status: "in_progress" })
+      .eq("id", row.id)
+      .eq("status", "confirmed");
+
+    if (updateError) {
+      continue;
+    }
+
+    started = true;
+    await syncVehicleAvailability(access.supabase, row.vehicle_id, "in_progress");
+  }
+
+  if (started) {
+    after(() => {
+      revalidateAdmin("/admin/reservations");
+      revalidateVehicles();
+    });
+  }
+
+  return { held };
+}
 
 export async function setRentalStatus(formData: FormData) {
   const id = String(formData.get("id") ?? "");
@@ -34,6 +100,21 @@ export async function setRentalStatus(formData: FormData) {
 
   if (readError || !current || !NEXT_STATUS[current.status].includes(status)) {
     redirect(withNotice(destination, "failed"));
+  }
+
+  if (current.status === "in_progress" && status === "confirmed") {
+    const { error } = await access.supabase.from("rental_requests").update({ status }).eq("id", current.id);
+
+    if (error) {
+      redirect(withNotice(destination, "failed"));
+    }
+
+    await markVehicleNotInService(access.supabase, current.vehicle_id);
+    revalidateAdmin("/admin/locations");
+    revalidateAdmin("/admin/reservations");
+    revalidateAdmin(`/admin/reservations/${current.id}`);
+    revalidateVehicles(current.vehicle_id);
+    redirect(withNotice(destination, "saved"));
   }
 
   if (status === "confirmed" || status === "in_progress") {
@@ -146,6 +227,33 @@ function isRentalStatus(value: string): value is RentalStatus {
 
 function isUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+async function markVehicleNotInService(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  vehicleId: string,
+) {
+  const { count, error: countError } = await supabase
+    .from("rental_requests")
+    .select("id", { count: "exact", head: true })
+    .eq("vehicle_id", vehicleId)
+    .eq("status", "in_progress");
+
+  if (countError || (count ?? 0) > 0) {
+    return;
+  }
+
+  const { data: vehicle, error: readError } = await supabase
+    .from("vehicles")
+    .select("availability")
+    .eq("id", vehicleId)
+    .maybeSingle();
+
+  if (readError || !vehicle || vehicle.availability !== "rented") {
+    return;
+  }
+
+  await supabase.from("vehicles").update({ availability: "available" }).eq("id", vehicleId);
 }
 
 async function syncVehicleAvailability(
