@@ -1,14 +1,12 @@
 import { Suspense } from "react";
-import Link from "next/link";
 
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { WhatsappButton } from "@/components/layout/whatsapp-button";
-import { getEnvSiteConfig, getPublicSiteConfig, type PublicSiteConfig } from "@/lib/site";
+import { getPublicSiteConfig } from "@/lib/site";
 
 export default function PublicLayout({ children }: { children: React.ReactNode }) {
-  const fallback = getEnvSiteConfig();
-
   return (
     <>
       <a
@@ -17,7 +15,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
       >
         Aller au contenu
       </a>
-      <Suspense fallback={<HeaderFallback site={fallback} />}>
+      <Suspense fallback={<HeaderFallback />}>
         <PublicFrame>{children}</PublicFrame>
       </Suspense>
     </>
@@ -29,7 +27,7 @@ async function PublicFrame({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <SiteHeader site={site} />
+      <SiteHeader />
       <main id="contenu" className="flex-1">
         {children}
       </main>
@@ -39,13 +37,11 @@ async function PublicFrame({ children }: { children: React.ReactNode }) {
   );
 }
 
-function HeaderFallback({ site }: { site: PublicSiteConfig }) {
+function HeaderFallback() {
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-card/90">
-      <div className="mx-auto flex h-16 max-w-6xl items-center px-4">
-        <Link href="/" className="font-heading text-lg tracking-tight text-primary">
-          {site.name}
-        </Link>
+      <div className="mx-auto flex h-24 max-w-6xl items-center px-4">
+        <BrandLogo href="/" size="header" />
       </div>
     </header>
   );

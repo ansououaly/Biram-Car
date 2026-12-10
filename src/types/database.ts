@@ -178,6 +178,13 @@ export type Database = {
         };
         Returns: undefined;
       };
+      set_vehicle_availability: {
+        Args: {
+          target: string;
+          next_status: Vehicle["availability"];
+        };
+        Returns: undefined;
+      };
       submit_vehicle_request: {
         Args: {
           p_vehicle_id: string;

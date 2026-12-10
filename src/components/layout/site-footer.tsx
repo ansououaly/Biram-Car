@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { BrandLogo } from "@/components/layout/brand-logo";
 import type { PublicSiteConfig } from "@/lib/site";
 
 const links = [
@@ -14,8 +15,8 @@ export function SiteFooter({ site }: { site: PublicSiteConfig }) {
     <footer className="mt-20 border-t border-border bg-primary text-primary-foreground">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:grid-cols-2 lg:grid-cols-3">
         <div>
-          <p className="font-heading text-xl">{site.name}</p>
-          <p className="mt-3 max-w-xs text-sm text-primary-foreground/75">
+          <BrandLogo href="/" size="panel" />
+          <p className="mt-4 max-w-xs text-sm text-primary-foreground/75">
             Véhicules à la location et à la vente. Les demandes sont confirmées par l’équipe.
           </p>
         </div>

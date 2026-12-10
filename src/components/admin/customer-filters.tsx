@@ -15,7 +15,7 @@ export function CustomerFilters({ query }: { query?: string }) {
   }
 
   return (
-    <form key={query ?? ""} onSubmit={onSubmit} className="grid gap-4 rounded-3xl border border-border bg-card p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] sm:grid-cols-[1fr_auto]">
+    <form data-browse="" key={query ?? ""} onSubmit={onSubmit} className="grid gap-4 rounded-3xl border border-border bg-card p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] sm:grid-cols-[1fr_auto]">
       <div className={fieldClass}>
         <label className={labelClass} htmlFor="q">
           Nom, e-mail ou téléphone

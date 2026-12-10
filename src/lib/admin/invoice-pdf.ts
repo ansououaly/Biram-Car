@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 
 import { formatDate, formatPrice } from "@/lib/format";
 import type { InvoiceDossier } from "@/lib/admin/queries";
@@ -16,12 +16,15 @@ export type InvoiceCompany = {
 const PAGE_W = 595.28;
 const PAGE_H = 841.89;
 const MARGIN = 40;
-const NAVY = rgb(11 / 255, 31 / 255, 58 / 255);
-const ORANGE = rgb(232 / 255, 106 / 255, 23 / 255);
-const INK = rgb(23 / 255, 32 / 255, 46 / 255);
-const MUTED = rgb(90 / 255, 99 / 255, 112 / 255);
-const LINE = rgb(226 / 255, 230 / 255, 234 / 255);
-const MIST = rgb(244 / 255, 246 / 255, 248 / 255);
+const BLUE = rgb(1 / 255, 57 / 255, 178 / 255);
+const BRIGHT = rgb(1 / 255, 114 / 255, 252 / 255);
+const SILVER = rgb(213 / 255, 216 / 255, 230 / 255);
+const METAL = rgb(167 / 255, 169 / 255, 182 / 255);
+const SHADOW = rgb(1 / 255, 24 / 255, 82 / 255);
+const INK = rgb(18 / 255, 24 / 255, 43 / 255);
+const MUTED = rgb(90 / 255, 99 / 255, 120 / 255);
+const LINE = rgb(214 / 255, 224 / 255, 242 / 255);
+const MIST = rgb(244 / 255, 247 / 255, 252 / 255);
 const WHITE = rgb(1, 1, 1);
 
 const BALANCE_COLOR = {
@@ -50,11 +53,13 @@ export async function buildInvoicePdf(input: {
   issuedOn: string;
   company: InvoiceCompany;
   dossier: InvoiceDossier;
+  logo?: Uint8Array;
 }) {
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const sheet = new Sheet(pdf, font, bold, input.number);
+  const logo = await embedLogo(pdf, input.logo);
+  const sheet = new Sheet(pdf, font, bold, input.number, logo);
   sheet.drawCover(input.company, input.issuedOn);
   sheet.drawParties(input.company, input.dossier);
   sheet.drawMeta(input.dossier, input.issuedOn);
@@ -76,48 +81,65 @@ class Sheet {
     private font: PDFFont,
     private bold: PDFFont,
     private number: string,
+    private logo: PDFImage | null,
   ) {
     this.page = pdf.addPage([PAGE_W, PAGE_H]);
     this.y = PAGE_H;
   }
 
   drawCover(company: InvoiceCompany, issuedOn: string) {
-    this.page.drawRectangle({ x: 0, y: PAGE_H - 112, width: PAGE_W, height: 112, color: NAVY });
-    this.page.drawRectangle({ x: 0, y: PAGE_H - 118, width: PAGE_W, height: 6, color: ORANGE });
-    this.page.drawRectangle({ x: MARGIN, y: PAGE_H - 86, width: 46, height: 46, color: ORANGE });
-    const mark = pdfText(initials(company.name));
-    const markSize = mark.length > 1 ? 14 : 18;
-    const markWidth = this.bold.widthOfTextAtSize(mark, markSize);
-    this.page.drawText(mark, {
-      x: MARGIN + (46 - markWidth) / 2,
-      y: PAGE_H - 70,
-      size: markSize,
-      font: this.bold,
-      color: WHITE,
-    });
+    const pad = 12;
+    const logoW = this.logo ? 168 : 0;
+    const logoH = this.logo ? (logoW * this.logo.height) / this.logo.width : 0;
+    const plateW = this.logo ? logoW + pad * 2 : 0;
+    const plateH = this.logo ? logoH + pad * 2 : 0;
+    const band = this.logo ? plateH + 32 : 112;
+    this.page.drawRectangle({ x: 0, y: PAGE_H - band, width: PAGE_W, height: band, color: BLUE });
+    this.page.drawRectangle({ x: 0, y: PAGE_H - band - 5, width: PAGE_W, height: 5, color: METAL });
 
-    const name = splitName(company.name);
-    const nameX = MARGIN + 58;
-    const nameY = PAGE_H - 62;
-    const lead = pdfText(name.lead);
-    const accent = pdfText(name.accent);
-    const nameSize = this.bold.widthOfTextAtSize(`${lead} ${accent}`.trim(), 18) > 250 ? 13 : 18;
-    this.page.drawText(lead, { x: nameX, y: nameY, size: nameSize, font: this.bold, color: WHITE });
-    if (accent) {
-      const leadWidth = this.bold.widthOfTextAtSize(lead, nameSize);
-      this.page.drawText(accent, {
-        x: nameX + leadWidth + 5,
-        y: nameY,
-        size: nameSize,
+    if (this.logo) {
+      const x = MARGIN;
+      const y = PAGE_H - 14 - plateH;
+      this.roundedRect(x + 1.5, y - 3.5, plateW, plateH, pad, SHADOW, 0.4);
+      this.roundedRect(x, y, plateW, plateH, pad, WHITE, 1, METAL, 1.5);
+      this.page.drawImage(this.logo, { x: x + pad, y: y + pad, width: logoW, height: logoH });
+    } else {
+      this.page.drawRectangle({ x: MARGIN, y: PAGE_H - 86, width: 46, height: 46, color: BRIGHT });
+      const mark = pdfText(initials(company.name));
+      const markSize = mark.length > 1 ? 14 : 18;
+      const markWidth = this.bold.widthOfTextAtSize(mark, markSize);
+      this.page.drawText(mark, {
+        x: MARGIN + (46 - markWidth) / 2,
+        y: PAGE_H - 70,
+        size: markSize,
         font: this.bold,
-        color: ORANGE,
+        color: WHITE,
       });
+
+      const name = splitName(company.name);
+      const nameX = MARGIN + 58;
+      const nameY = PAGE_H - 62;
+      const lead = pdfText(name.lead);
+      const accent = pdfText(name.accent);
+      const nameSize = this.bold.widthOfTextAtSize(`${lead} ${accent}`.trim(), 18) > 250 ? 13 : 18;
+      this.page.drawText(lead, { x: nameX, y: nameY, size: nameSize, font: this.bold, color: WHITE });
+      if (accent) {
+        const leadWidth = this.bold.widthOfTextAtSize(lead, nameSize);
+        this.page.drawText(accent, {
+          x: nameX + leadWidth + 5,
+          y: nameY,
+          size: nameSize,
+          font: this.bold,
+          color: SILVER,
+        });
+      }
     }
 
-    this.drawRight("FACTURE", PAGE_H - 56, 16, this.bold, WHITE);
-    this.drawRight(this.number, PAGE_H - 74, 9, this.font, rgb(1, 0.86, 0.72));
-    this.drawRight(issuedOn, PAGE_H - 88, 8, this.font, rgb(0.86, 0.9, 0.94));
-    this.y = PAGE_H - 146;
+    const titleY = this.logo ? PAGE_H - 44 : PAGE_H - 56;
+    this.drawRight("FACTURE", titleY, 16, this.bold, WHITE);
+    this.drawRight(this.number, titleY - 18, 9, this.font, SILVER);
+    this.drawRight(issuedOn, titleY - 32, 8, this.font, SILVER);
+    this.y = PAGE_H - band - 28;
   }
 
   drawParties(company: InvoiceCompany, dossier: InvoiceDossier) {
@@ -157,7 +179,7 @@ class Sheet {
       const row = Math.floor(index / 3);
       const x = MARGIN + 12 + column * 170;
       const y = this.y - 22 - row * 32;
-      this.page.drawText(pdfText(item[0].toUpperCase()), { x, y, size: 7, font: this.bold, color: ORANGE });
+      this.page.drawText(pdfText(item[0].toUpperCase()), { x, y, size: 7, font: this.bold, color: BRIGHT });
       const value = wrap(item[1], this.font, 9, 156)[0] ?? "";
       const valueColor = item[0] === "Situation" ? BALANCE_COLOR[dossier.balance] : INK;
       this.page.drawText(value, { x, y: y - 13, size: 9, font: this.bold, color: valueColor });
@@ -183,7 +205,7 @@ class Sheet {
     lines.forEach((line, index) => {
       this.page.drawText(line, { x: MARGIN + 10, y: top - 16 - index * 12, size: 9, font: this.font, color: INK });
     });
-    this.drawRight(amount, top - 16, 9, this.bold, NAVY, 10);
+    this.drawRight(amount, top - 16, 9, this.bold, BLUE, 10);
     this.y = top - rowHeight - 18;
   }
 
@@ -264,8 +286,8 @@ class Sheet {
     const boxX = PAGE_W - MARGIN - 250;
     const top = this.y;
     this.page.drawRectangle({ x: boxX, y: top - height, width: 250, height, color: MIST });
-    this.page.drawRectangle({ x: boxX, y: top - height, width: 4, height, color: ORANGE });
-    this.page.drawText("SITUATION", { x: boxX + 16, y: top - 18, size: 8, font: this.bold, color: ORANGE });
+    this.page.drawRectangle({ x: boxX, y: top - height, width: 4, height, color: BRIGHT });
+    this.page.drawText("SITUATION", { x: boxX + 16, y: top - 18, size: 8, font: this.bold, color: BRIGHT });
     rows.forEach((row, index) => {
       const y = top - 40 - index * 22;
       this.page.drawText(pdfText(row[0]), { x: boxX + 16, y, size: 9, font: this.font, color: MUTED });
@@ -278,7 +300,7 @@ class Sheet {
   drawFooter(companyName: string) {
     this.ensure(42);
     this.page.drawRectangle({ x: MARGIN, y: this.y - 1, width: PAGE_W - MARGIN * 2, height: 1, color: LINE });
-    this.page.drawText(pdfText(companyName), { x: MARGIN, y: this.y - 16, size: 8, font: this.bold, color: NAVY });
+    this.page.drawText(pdfText(companyName), { x: MARGIN, y: this.y - 16, size: 8, font: this.bold, color: BLUE });
     this.page.drawText("Document établi à partir du dossier enregistré.", {
       x: MARGIN,
       y: this.y - 28,
@@ -289,7 +311,7 @@ class Sheet {
   }
 
   private drawColumn(title: string, lines: string[], x: number, top: number, width: number) {
-    this.page.drawText(pdfText(title.toUpperCase()), { x, y: top - 12, size: 8, font: this.bold, color: ORANGE });
+    this.page.drawText(pdfText(title.toUpperCase()), { x, y: top - 12, size: 8, font: this.bold, color: BRIGHT });
     const wrapped = lines.flatMap((line) => wrap(line, this.font, 10, width));
     wrapped.forEach((line, index) => {
       this.page.drawText(line, { x, y: top - 30 - index * 14, size: 10, font: index === 0 ? this.bold : this.font, color: INK });
@@ -298,14 +320,14 @@ class Sheet {
 
   private sectionTitle(title: string) {
     this.ensure(22);
-    this.page.drawText(pdfText(title.toUpperCase()), { x: MARGIN, y: this.y - 12, size: 8, font: this.bold, color: ORANGE });
+    this.page.drawText(pdfText(title.toUpperCase()), { x: MARGIN, y: this.y - 12, size: 8, font: this.bold, color: BRIGHT });
     this.y -= 20;
   }
 
   private tableHeader(labels: string[], offsets: number[]) {
     this.ensure(22);
     const top = this.y;
-    this.page.drawRectangle({ x: MARGIN, y: top - 20, width: PAGE_W - MARGIN * 2, height: 20, color: NAVY });
+    this.page.drawRectangle({ x: MARGIN, y: top - 20, width: PAGE_W - MARGIN * 2, height: 20, color: BLUE });
     labels.forEach((label, index) => {
       this.page.drawText(pdfText(label), {
         x: MARGIN + 8 + offsets[index],
@@ -316,6 +338,40 @@ class Sheet {
       });
     });
     this.y = top - 20;
+  }
+
+  private roundedRect(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    radius: number,
+    color: ReturnType<typeof rgb>,
+    opacity = 1,
+    borderColor?: ReturnType<typeof rgb>,
+    borderWidth = 0,
+  ) {
+    const r = Math.min(radius, width / 2, height / 2);
+    const path = [
+      `M ${r} 0`,
+      `H ${width - r}`,
+      `Q ${width} 0 ${width} ${r}`,
+      `V ${height - r}`,
+      `Q ${width} ${height} ${width - r} ${height}`,
+      `H ${r}`,
+      `Q 0 ${height} 0 ${height - r}`,
+      `V ${r}`,
+      `Q 0 0 ${r} 0`,
+      "Z",
+    ].join(" ");
+    this.page.drawSvgPath(path, {
+      x,
+      y: y + height,
+      color,
+      opacity,
+      borderColor,
+      borderWidth: borderWidth > 0 ? borderWidth : undefined,
+    });
   }
 
   private drawRight(text: string, y: number, size: number, font: PDFFont, color: ReturnType<typeof rgb>, rightPad = 0) {
@@ -330,7 +386,7 @@ class Sheet {
     }
 
     this.page = this.pdf.addPage([PAGE_W, PAGE_H]);
-    this.page.drawRectangle({ x: 0, y: PAGE_H - 28, width: PAGE_W, height: 28, color: NAVY });
+    this.page.drawRectangle({ x: 0, y: PAGE_H - 28, width: PAGE_W, height: 28, color: BLUE });
     this.page.drawText(pdfText(`Facture ${this.number}`), {
       x: MARGIN,
       y: PAGE_H - 18,
@@ -367,6 +423,18 @@ function serviceDetail(dossier: InvoiceDossier) {
   }
 
   return `Prix de vente = ${formatPrice(dossier.expected)}`;
+}
+
+async function embedLogo(pdf: PDFDocument, bytes: Uint8Array | undefined) {
+  if (!bytes || bytes.byteLength === 0) {
+    return null;
+  }
+
+  try {
+    return await pdf.embedJpg(bytes);
+  } catch {
+    return null;
+  }
 }
 
 function splitName(name: string) {

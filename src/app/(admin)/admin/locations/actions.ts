@@ -3,6 +3,7 @@
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 
+import { updateVehicleAvailability } from "@/lib/admin/availability";
 import { businessToday } from "@/lib/admin/calendar";
 import { requireStaff } from "@/lib/admin/guard";
 import { revalidateAdmin, revalidateVehicles } from "@/lib/admin/revalidate";
@@ -253,7 +254,7 @@ async function markVehicleNotInService(
     return;
   }
 
-  await supabase.from("vehicles").update({ availability: "available" }).eq("id", vehicleId);
+  await updateVehicleAvailability(supabase, vehicleId, "available");
 }
 
 async function syncVehicleAvailability(
@@ -276,8 +277,7 @@ async function syncVehicleAvailability(
       return "unchanged";
     }
 
-    const { error } = await supabase.from("vehicles").update({ availability: "rented" }).eq("id", vehicleId);
-    return error ? "failed" : "updated";
+    return updateVehicleAvailability(supabase, vehicleId, "rented");
   }
 
   if (status !== "completed" && status !== "cancelled") {
@@ -298,6 +298,5 @@ async function syncVehicleAvailability(
     return "unchanged";
   }
 
-  const { error } = await supabase.from("vehicles").update({ availability: "available" }).eq("id", vehicleId);
-  return error ? "failed" : "updated";
+  return updateVehicleAvailability(supabase, vehicleId, "available");
 }

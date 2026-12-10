@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Menu, X } from "lucide-react";
 
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { buttonVariants } from "@/components/ui/button";
-import type { PublicSiteConfig } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 const links = [
@@ -17,16 +17,14 @@ const links = [
   { href: "/contact", label: "Contact" },
 ];
 
-export function SiteHeader({ site }: { site: PublicSiteConfig }) {
+export function SiteHeader() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-card/90 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
-        <Link href="/" className="font-heading text-lg tracking-tight text-primary">
-          {site.name}
-        </Link>
+      <div className="mx-auto flex h-24 max-w-6xl items-center justify-between gap-4 px-4">
+        <BrandLogo href="/" priority size="header" />
         <nav className="hidden items-center gap-6 md:flex" aria-label="Navigation principale">
           {links.map((link) => (
             <Link

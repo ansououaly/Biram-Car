@@ -42,7 +42,7 @@ export function ReservationFilters({
   }
 
   return (
-    <form key={formKey} onSubmit={onSubmit} className="grid gap-4 rounded-3xl border border-border bg-card p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] sm:grid-cols-2 lg:grid-cols-4">
+    <form data-browse="" key={formKey} onSubmit={onSubmit} className="grid gap-4 rounded-3xl border border-border bg-card p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] sm:grid-cols-2 lg:grid-cols-4">
       <div className={fieldClass}>
         <label className={labelClass} htmlFor="q">
           Client ou véhicule

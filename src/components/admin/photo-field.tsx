@@ -1,9 +1,10 @@
 "use client";
 
+import { ImagePlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { fieldClass, labelClass } from "@/components/admin/controls";
 import { VehiclePhoto } from "@/components/vehicles/vehicle-photo";
+import { cn } from "@/lib/utils";
 
 type Preview = {
   name: string;
@@ -96,11 +97,28 @@ export function PhotoField({ coverMode }: { coverMode: "required" | "optional" }
 
   const showCover = previews.length > 0 && (coverMode === "required" || replaceCover);
 
+  const selectedLabel =
+    previews.length === 0
+      ? "Choisir des photos"
+      : previews.length > 1
+        ? `${previews.length} photos sélectionnées`
+        : "1 photo sélectionnée";
+
   return (
-    <div className="grid gap-3">
-      <div className={fieldClass}>
-        <label className={labelClass} htmlFor="photos">
-          Photos
+    <div className="grid gap-4">
+      <div className="grid gap-2">
+        <p className="text-sm font-medium text-foreground">Photos</p>
+        <label
+          htmlFor="photos"
+          className="group grid cursor-pointer justify-items-center gap-3 rounded-3xl border border-dashed border-sky-300 bg-sky-50 px-6 py-8 text-center transition hover:border-sky-500 hover:bg-sky-100"
+        >
+          <span className="grid size-12 place-items-center rounded-2xl bg-white text-sky-700 shadow-[0_1px_2px_rgba(14,116,144,0.12)]">
+            <ImagePlus className="size-5" />
+          </span>
+          <span className="grid gap-1">
+            <span className="text-sm font-semibold text-sky-950">{selectedLabel}</span>
+            <span className="text-xs text-sky-900/70">JPEG, PNG ou WebP. 6 photos maximum, 10 Mo chacune, 30 Mo au total.</span>
+          </span>
         </label>
         <input
           ref={inputRef}
@@ -110,11 +128,8 @@ export function PhotoField({ coverMode }: { coverMode: "required" | "optional" }
           accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
           multiple
           onChange={onFiles}
-          className="text-sm"
+          className="sr-only"
         />
-        <p className="text-xs text-muted-foreground">
-          JPEG, PNG ou WebP. 6 photos maximum, 10 Mo chacune, 30 Mo au total.
-        </p>
       </div>
       {coverMode === "optional" && previews.length > 0 ? (
         <label className="flex items-center gap-2 text-sm text-primary">
@@ -129,8 +144,14 @@ export function PhotoField({ coverMode }: { coverMode: "required" | "optional" }
       {showCover ? (
         <ul className="grid gap-3 sm:grid-cols-3">
           {previews.map((preview, index) => (
-            <li key={preview.url} className="grid gap-2">
-              <VehiclePhoto src={preview.url} alt={preview.name} className="h-28 w-full rounded-lg object-cover" />
+            <li
+              key={preview.url}
+              className={cn(
+                "grid gap-2 rounded-2xl border p-2",
+                cover === index ? "border-sky-400 bg-sky-50" : "border-border bg-card",
+              )}
+            >
+              <VehiclePhoto src={preview.url} alt={preview.name} className="h-28 w-full rounded-xl object-cover" />
               <label className="flex items-center gap-2 text-sm text-primary">
                 <input
                   type="radio"

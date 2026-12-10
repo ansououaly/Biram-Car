@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { BackLink } from "@/components/admin/back-link";
 import { InvoiceLink } from "@/components/admin/invoice-link";
 import { DataTable, ModuleFrame, QueryMessage, StatusBadge } from "@/components/admin/module-frame";
 import { canAccess } from "@/lib/auth/access";
@@ -50,9 +51,7 @@ async function CustomerDetail({ params }: CustomerPageProps) {
 
   return (
     <ModuleFrame title={customer.fullName} description="Coordonnées, locations et ventes. La facture reprend le dossier et les versements enregistrés.">
-      <Link href="/admin/clients" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-        Retour aux clients
-      </Link>
+      <BackLink href="/admin/clients">Retour aux clients</BackLink>
       <section className="grid gap-2 rounded-3xl border border-border bg-card p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] sm:grid-cols-3">
         <p className="text-sm text-foreground">{customer.email}</p>
         <p className="text-sm text-foreground">{customer.phone}</p>

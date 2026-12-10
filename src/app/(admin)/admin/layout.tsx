@@ -1,12 +1,13 @@
 import { headers } from "next/headers";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { AdminShell } from "@/components/admin/admin-shell";
+import { BackLink } from "@/components/admin/back-link";
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { QueryMessage } from "@/components/admin/module-frame";
 import { SignOutForm } from "@/components/auth/sign-out-form";
-import { canAccess, canOpenAdminPath, FUNCTION_LABELS, moduleFromPath, staffFunctionOf } from "@/lib/auth/access";
+import { canAccess, canOpenAdminPath, moduleFromPath, staffDutiesLabel } from "@/lib/auth/access";
 import { getAuthState } from "@/lib/auth/session";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -35,7 +36,8 @@ async function AdminGate({ children }: { children: React.ReactNode }) {
   if (auth.status === "unavailable") {
     return (
       <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-16">
-        <h1 className="text-3xl text-primary">Administration</h1>
+        <BrandLogo href="/" size="panel" />
+        <h1 className="mt-6 text-3xl text-primary">Administration</h1>
         <p className="mt-3 text-muted-foreground">
           Impossible de vérifier le profil. Appliquez le schéma Supabase, puis reconnectez-vous.
         </p>
@@ -49,13 +51,14 @@ async function AdminGate({ children }: { children: React.ReactNode }) {
   if (auth.status === "unconfigured") {
     return (
       <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-16">
-        <h1 className="text-3xl text-primary">Administration</h1>
+        <BrandLogo href="/" size="panel" />
+        <h1 className="mt-6 text-3xl text-primary">Administration</h1>
         <p className="mt-3 text-muted-foreground">
           La connexion en ligne est inactive. Renseignez la configuration Supabase.
         </p>
-        <Link href="/" className="mt-6 text-sm text-primary underline-offset-4 hover:underline">
-          Retour au site
-        </Link>
+        <div className="mt-6">
+          <BackLink href="/">Retour au site</BackLink>
+        </div>
       </main>
     );
   }
@@ -63,7 +66,8 @@ async function AdminGate({ children }: { children: React.ReactNode }) {
   if (auth.status === "forbidden") {
     return (
       <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-16">
-        <h1 className="text-3xl text-primary">Accès refusé</h1>
+        <BrandLogo href="/" size="panel" />
+        <h1 className="mt-6 text-3xl text-primary">Accès refusé</h1>
         <p className="mt-3 text-muted-foreground">
           {auth.email
             ? `${auth.email} n'est pas un compte administrateur ou agent.`
@@ -71,9 +75,7 @@ async function AdminGate({ children }: { children: React.ReactNode }) {
         </p>
         <div className="mt-6 flex items-center gap-4">
           <SignOutForm className="h-10 rounded-lg bg-action px-4 text-sm font-medium text-action-foreground" />
-          <Link href="/" className="text-sm text-primary underline-offset-4 hover:underline">
-            Retour au site
-          </Link>
+          <BackLink href="/">Retour au site</BackLink>
         </div>
       </main>
     );
@@ -99,7 +101,7 @@ async function AdminGate({ children }: { children: React.ReactNode }) {
   return (
     <AdminShell
       fullName={auth.fullName}
-      role={FUNCTION_LABELS[staffFunctionOf(auth.role, auth.access)]}
+      role={staffDutiesLabel(auth.role, auth.access)}
       allowedHrefs={allowedHrefs}
       signOut={
         <SignOutForm className="h-10 rounded-lg border border-border px-3 text-sm font-medium text-primary hover:bg-muted" />
@@ -111,7 +113,7 @@ async function AdminGate({ children }: { children: React.ReactNode }) {
           <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950 ring-1 ring-amber-200">
             Consultation seule. Vous pouvez voir cette partie, pas la modifier.
           </p>
-          <div className="[&_form]:pointer-events-none [&_form]:opacity-60">{children}</div>
+          <div className="[&_form:not([data-browse])]:pointer-events-none [&_form:not([data-browse])]:opacity-60">{children}</div>
         </div>
       ) : null}
       {denied || readOnly ? null : children}

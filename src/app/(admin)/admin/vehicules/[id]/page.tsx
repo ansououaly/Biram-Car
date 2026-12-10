@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { BackLink } from "@/components/admin/back-link";
 import { ConfirmForm, PendingButton } from "@/components/admin/confirm-form";
 import { FormShell } from "@/components/admin/form-shell";
 import { ModuleFrame, QueryMessage } from "@/components/admin/module-frame";
@@ -61,9 +61,7 @@ async function Editor({ params, searchParams }: VehicleEditorProps) {
       title={`${vehicle.brand} ${vehicle.model}`}
       description="Modifiez la fiche, la publication et les photos."
     >
-      <Link href="/admin/vehicules" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-        Retour à la liste
-      </Link>
+      <BackLink href="/admin/vehicules">Retour à la liste</BackLink>
       {notice ? <QueryMessage message={notice} /> : null}
       <FormShell action={updateVehicle} submitLabel="Enregistrer">
         <input type="hidden" name="id" value={vehicle.id} />

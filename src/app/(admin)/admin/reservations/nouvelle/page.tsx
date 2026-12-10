@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 
+import { BackLink } from "@/components/admin/back-link";
 import { FormShell } from "@/components/admin/form-shell";
 import { QueryMessage } from "@/components/admin/module-frame";
 import { controlClass, fieldClass, labelClass } from "@/components/admin/controls";
@@ -32,9 +32,7 @@ async function NewReservationForm() {
           La demande est créée en attente. Un e-mail déjà connu réutilise le client existant. La confirmation reste une action séparée.
         </p>
       </div>
-      <Link href="/admin/reservations" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-        Retour aux réservations
-      </Link>
+      <BackLink href="/admin/reservations">Retour aux réservations</BackLink>
       {!vehicles.ok ? <QueryMessage message={vehicles.message} /> : null}
       {vehicles.ok && vehicles.vehicles.length === 0 ? (
         <QueryMessage message="Aucun véhicule de location disponible." />

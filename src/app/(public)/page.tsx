@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { BadgeCheck, CalendarCheck, MessagesSquare, ShieldCheck } from "lucide-react";
 
 import { ContactForm } from "@/components/forms/contact-form";
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { buttonVariants } from "@/components/ui/button";
 import { VehicleResults } from "@/components/vehicles/vehicle-results";
 import { VehicleSearchForm } from "@/components/vehicles/vehicle-search-form";
@@ -26,7 +27,8 @@ export default function HomePage() {
         <div className="absolute inset-0 bg-gradient-to-r from-primary via-primary/85 to-primary/25" />
         <div className="relative mx-auto flex min-h-[34rem] max-w-6xl flex-col justify-end gap-8 px-4 py-16 md:py-20">
           <div className="max-w-xl">
-            <p className="text-sm font-medium tracking-wide text-primary-foreground/80 uppercase">
+            <BrandLogo href="/" size="hero" />
+            <p className="mt-6 text-sm font-medium tracking-wide text-primary-foreground/80 uppercase">
               Location et vente
             </p>
             <h1 className="mt-3 text-4xl text-white sm:text-5xl">

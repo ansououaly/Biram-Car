@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { cn } from "@/lib/utils";
 
 const sections = [
@@ -150,10 +151,8 @@ export function AdminShell({
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
-        <div className="flex h-16 items-center justify-between px-5">
-          <Link href="/admin" className="font-heading text-lg tracking-tight text-foreground" onClick={() => setOpen(false)}>
-            Biram <span className="text-sky-700">Car</span>
-          </Link>
+        <div className="flex items-start justify-between gap-2 px-4 py-4">
+          <BrandLogo href="/admin" size="sidebar" onClick={() => setOpen(false)} />
           <button
             type="button"
             className="inline-flex size-10 items-center justify-center rounded-lg hover:bg-muted md:hidden"

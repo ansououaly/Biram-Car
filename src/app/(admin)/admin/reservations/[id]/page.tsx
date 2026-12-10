@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { BackLink } from "@/components/admin/back-link";
 import { ModuleFrame, QueryMessage, StatusBadge } from "@/components/admin/module-frame";
 import { StatusActions } from "@/components/admin/status-actions";
 import { noticeMessage } from "@/lib/admin/notices";
@@ -72,9 +73,7 @@ async function ReservationDetail({ params, searchParams }: ReservationPageProps)
 
   return (
     <ModuleFrame title={reservation.vehicle} description="Demande de location et coordonnées du client.">
-      <Link href="/admin/reservations" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-        Retour aux réservations
-      </Link>
+      <BackLink href="/admin/reservations">Retour aux réservations</BackLink>
       {notice ? <QueryMessage message={notice} /> : null}
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="grid gap-3 rounded-3xl border border-border bg-card p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">

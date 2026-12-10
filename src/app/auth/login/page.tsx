@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { LoginForm } from "@/app/auth/login/login-form";
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { safeNextPath } from "@/lib/auth/paths";
 import { getAuthState } from "@/lib/auth/session";
 
@@ -37,6 +38,7 @@ async function LoginScreen({ searchParams }: { searchParams: LoginSearchParams }
 
   return (
     <section className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-[0_12px_40px_rgba(11,31,58,0.08)] sm:p-8">
+      <BrandLogo href="/" size="panel" className="mb-6" />
       <p className="text-sm font-medium text-action">Espace équipe</p>
       <h1 className="mt-2 text-3xl text-primary">Connexion</h1>
       <p className="mt-3 text-sm text-muted-foreground">

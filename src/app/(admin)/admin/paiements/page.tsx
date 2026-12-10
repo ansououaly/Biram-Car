@@ -147,7 +147,7 @@ function DossierLedger({ dossier }: { dossier: PaymentFollowUp }) {
           <InvoiceLink
             kind={dossier.kind}
             id={dossier.id}
-            className="inline-flex rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#0b1f3a]"
+            className="inline-flex rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#0139B2] shadow-[0_8px_16px_-10px_rgba(1,57,178,0.65)]"
           />
         </div>
       </div>

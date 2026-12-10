@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 
+import { updateVehicleAvailability } from "@/lib/admin/availability";
 import { requireStaff } from "@/lib/admin/guard";
 import { revalidateAdmin, revalidateVehicles } from "@/lib/admin/revalidate";
 import { SALE_STATUSES, type SaleStatus } from "@/types/domain";
@@ -40,12 +41,9 @@ export async function setSaleStatus(formData: FormData) {
   }
 
   if (status === "sold") {
-    const vehicleUpdate = await access.supabase
-      .from("vehicles")
-      .update({ availability: "sold" })
-      .eq("id", current.vehicle_id);
+    const vehicleUpdate = await updateVehicleAvailability(access.supabase, current.vehicle_id, "sold");
 
-    if (vehicleUpdate.error) {
+    if (vehicleUpdate === "failed") {
       revalidateAdmin("/admin/ventes");
       revalidateVehicles();
       redirect("/admin/ventes?notice=partial");

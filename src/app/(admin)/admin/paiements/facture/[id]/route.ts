@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { connection } from "next/server";
@@ -42,6 +45,7 @@ export async function GET(request: Request, context: RouteContext) {
     issuedOn: format(new Date(), "d MMMM yyyy", { locale: fr }),
     company,
     dossier: result.dossier,
+    logo: await readLogo(),
   });
   const filename = invoiceFilename(number, result.dossier.customer);
 
@@ -52,6 +56,14 @@ export async function GET(request: Request, context: RouteContext) {
       "Cache-Control": "no-store",
     },
   });
+}
+
+async function readLogo() {
+  try {
+    return await readFile(path.join(process.cwd(), "public", "logo-biram-car.jpg"));
+  } catch {
+    return undefined;
+  }
 }
 
 async function companyInfo(): Promise<InvoiceCompany> {
