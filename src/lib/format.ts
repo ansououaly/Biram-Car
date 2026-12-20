@@ -25,6 +25,16 @@ export function formatDate(value: string) {
   return format(date, "d MMM yyyy", { locale: fr });
 }
 
+export function formatDateTime(value: string) {
+  const date = parseISO(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return format(date, "d MMM yyyy 'à' HH:mm", { locale: fr });
+}
+
 export function formatMonth(value: string) {
   const date = parseISO(`${value}-01`);
 

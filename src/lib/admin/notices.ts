@@ -13,6 +13,7 @@ const NOTICES: Record<string, string> = {
   cover: "Photo de couverture mise à jour.",
   "photo-removed": "Photo retirée.",
   deleted: "Véhicule supprimé.",
+  "rental-deleted": "Réservation supprimée.",
   blocked: "Ce véhicule est lié à une demande. Retirez d'abord les demandes associées.",
   storage: "Le véhicule est enregistré. Le bucket vehicle-images est absent dans Supabase Storage.",
   forbidden: "Action non autorisée.",

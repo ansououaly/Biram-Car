@@ -1,5 +1,6 @@
 "use server";
 
+import { RENTAL_CONTRACT_VERSION } from "@/lib/contracts/rental";
 import { createSupabasePublicClient } from "@/lib/supabase/public";
 import { vehicleRequestSchema } from "@/lib/validators/vehicle-request";
 
@@ -7,7 +8,10 @@ export type VehicleRequestState = {
   status: "idle" | "success" | "error";
   message?: string;
   fieldErrors?: Partial<
-    Record<"fullName" | "email" | "phone" | "message" | "startDate" | "endDate" | "intent", string>
+    Record<
+      "fullName" | "email" | "phone" | "message" | "startDate" | "endDate" | "intent" | "contractAccepted",
+      string
+    >
   >;
 };
 
@@ -24,6 +28,8 @@ export async function sendVehicleRequest(
     message: formData.get("message") ?? "",
     startDate: formData.get("startDate") ?? "",
     endDate: formData.get("endDate") ?? "",
+    contractAccepted: formData.get("contractAccepted") ?? "",
+    contractVersion: formData.get("contractVersion") ?? "",
   });
 
   if (!parsed.success) {
@@ -53,6 +59,7 @@ export async function sendVehicleRequest(
     };
   }
 
+  const rental = parsed.data.intent === "rental";
   const { data, error } = await supabase.rpc("submit_vehicle_request", {
     p_vehicle_id: parsed.data.vehicleId,
     p_intent: parsed.data.intent,
@@ -60,12 +67,20 @@ export async function sendVehicleRequest(
     p_email: parsed.data.email,
     p_phone: parsed.data.phone,
     p_message: parsed.data.message ?? "",
-    p_start_date: parsed.data.intent === "rental" ? (parsed.data.startDate ?? null) : null,
-    p_end_date: parsed.data.intent === "rental" ? (parsed.data.endDate ?? null) : null,
+    p_start_date: rental ? (parsed.data.startDate ?? null) : null,
+    p_end_date: rental ? (parsed.data.endDate ?? null) : null,
+    p_contract_accepted: rental && parsed.data.contractAccepted === "yes",
+    p_contract_version: rental ? RENTAL_CONTRACT_VERSION : null,
   });
 
   if (error || !data) {
-    return { status: "error", message: "La demande n'a pas pu être enregistrée." };
+    const missingContract = /schema cache|could not find the function|p_contract_accepted/i.test(error?.message ?? "");
+    return {
+      status: "error",
+      message: missingContract
+        ? "Le contrat de location n'est pas encore activé. Appliquez le script du contrat dans Supabase."
+        : "La demande n'a pas pu être enregistrée.",
+    };
   }
 
   switch (data) {
@@ -94,6 +109,8 @@ export async function sendVehicleRequest(
       };
     case "missing_vehicle":
       return { status: "error", message: "Ce véhicule n'est plus disponible." };
+    case "contract_required":
+      return { status: "error", message: "Acceptez le contrat de location avant d'envoyer la demande." };
     case "invalid":
       return { status: "error", message: "Vérifiez les informations de la demande." };
     default:

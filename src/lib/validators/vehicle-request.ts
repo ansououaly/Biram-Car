@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { RENTAL_CONTRACT_VERSION } from "@/lib/contracts/rental";
+
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Indiquez une date valide.");
 
 export const vehicleRequestSchema = z
@@ -16,10 +18,20 @@ export const vehicleRequestSchema = z
     message: z.string().trim().max(2000, "Le message est trop long.").optional().or(z.literal("")),
     startDate: z.string().optional().or(z.literal("")),
     endDate: z.string().optional().or(z.literal("")),
+    contractAccepted: z.string().optional().or(z.literal("")),
+    contractVersion: z.string().optional().or(z.literal("")),
   })
   .superRefine((value, context) => {
     if (value.intent !== "rental") {
       return;
+    }
+
+    if (value.contractAccepted !== "yes" || value.contractVersion !== RENTAL_CONTRACT_VERSION) {
+      context.addIssue({
+        code: "custom",
+        path: ["contractAccepted"],
+        message: "Acceptez le contrat de location avant d'envoyer la demande.",
+      });
     }
 
     const start = isoDate.safeParse(value.startDate);

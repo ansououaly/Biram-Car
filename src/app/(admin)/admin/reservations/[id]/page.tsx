@@ -8,7 +8,7 @@ import { ModuleFrame, QueryMessage, StatusBadge } from "@/components/admin/modul
 import { StatusActions } from "@/components/admin/status-actions";
 import { noticeMessage } from "@/lib/admin/notices";
 import { getAdminReservation } from "@/lib/admin/queries";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { AVAILABILITY_LABELS, RENTAL_STATUS_LABELS } from "@/lib/vehicles/labels";
 import type { RentalStatus, VehicleAvailability } from "@/types/domain";
 import { businessToday } from "@/lib/admin/calendar";
@@ -85,6 +85,16 @@ async function ReservationDetail({ params, searchParams }: ReservationPageProps)
           <p className="text-sm text-foreground">Retour : {formatDate(reservation.endDate)}</p>
           {stayNote(reservation, today)}
           <p className="text-sm text-muted-foreground">Demandée le {formatDate(reservation.createdAt)}</p>
+          {reservation.contractAcceptedAt ? (
+            <p className="text-sm text-foreground">
+              Contrat {reservation.contractVersion} accepté le {formatDateTime(reservation.contractAcceptedAt)}.{" "}
+              <Link href={`/admin/reservations/${reservation.id}/contrat`} className="font-medium text-primary underline-offset-4 hover:underline">
+                Télécharger le contrat
+              </Link>
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">Aucun contrat de location enregistré pour cette demande.</p>
+          )}
           <p className="text-sm text-foreground">{reservation.message || "Aucun message."}</p>
           <Link href={`/admin/vehicules/${reservation.vehicleId}`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
             Voir le véhicule

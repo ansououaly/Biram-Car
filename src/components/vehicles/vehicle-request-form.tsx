@@ -1,16 +1,20 @@
 "use client";
 
 import { useActionState, useState, type FormEvent } from "react";
+import { CalendarRange, FileText, ShoppingBag } from "lucide-react";
 
 import {
   sendVehicleRequest,
   type VehicleRequestState,
 } from "@/app/(public)/vehicules/request-action";
+import { RentalContractDialog } from "@/components/vehicles/rental-contract-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { RENTAL_CONTRACT_VERSION } from "@/lib/contracts/rental";
 import { formatDate, formatPrice } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import type { OfferType } from "@/types/domain";
 
 const initialState: VehicleRequestState = { status: "idle" };
@@ -31,7 +35,10 @@ export function VehicleRequestForm({
   const [draft, setDraft] = useState<RentalDraft | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [contractOpen, setContractOpen] = useState(false);
+  const [contractAccepted, setContractAccepted] = useState(false);
   const showChoice = offerType === "both";
+  const rentalBlocked = intent === "rental" && !contractAccepted;
 
   function prepareReview(event: FormEvent<HTMLFormElement>) {
     if (intent !== "rental" || reviewing) {
@@ -39,6 +46,12 @@ export function VehicleRequestForm({
     }
 
     event.preventDefault();
+
+    if (!contractAccepted) {
+      setLocalError("Acceptez le contrat de location avant d'envoyer la demande.");
+      return;
+    }
+
     const data = new FormData(event.currentTarget);
     const nextDraft = {
       startDate: String(data.get("startDate") ?? ""),
@@ -63,36 +76,35 @@ export function VehicleRequestForm({
   return (
     <form action={action} className="grid gap-4" onSubmit={prepareReview}>
       <input type="hidden" name="vehicleId" value={vehicleId} />
+      {intent === "rental" && contractAccepted ? (
+        <>
+          <input type="hidden" name="contractAccepted" value="yes" />
+          <input type="hidden" name="contractVersion" value={RENTAL_CONTRACT_VERSION} />
+        </>
+      ) : null}
       {showChoice && !reviewing ? (
-        <fieldset className="grid gap-2">
-          <legend className="text-sm font-medium">Demande</legend>
-          <div className="flex flex-wrap gap-4 text-sm">
-            <label className="inline-flex items-center gap-2">
-              <input
-                type="radio"
-                name="intent"
-                value="rental"
-                checked={intent === "rental"}
-                onChange={() => {
-                  setIntent("rental");
-                  setReviewing(false);
-                }}
-              />
-              Location
-            </label>
-            <label className="inline-flex items-center gap-2">
-              <input
-                type="radio"
-                name="intent"
-                value="sale"
-                checked={intent === "sale"}
-                onChange={() => {
-                  setIntent("sale");
-                  setReviewing(false);
-                }}
-              />
-              Achat
-            </label>
+        <fieldset className="grid gap-3">
+          <legend className="text-sm font-medium text-foreground">Votre demande</legend>
+          <div className="grid grid-cols-2 gap-3">
+            <OfferChoice
+              label="Location"
+              value="rental"
+              selected={intent === "rental"}
+              onSelect={() => {
+                setIntent("rental");
+                setReviewing(false);
+              }}
+            />
+            <OfferChoice
+              label="Vente"
+              value="sale"
+              selected={intent === "sale"}
+              onSelect={() => {
+                setIntent("sale");
+                setReviewing(false);
+                setContractOpen(false);
+              }}
+            />
           </div>
         </fieldset>
       ) : (
@@ -143,6 +155,40 @@ export function VehicleRequestForm({
           </div>
         </>
       )}
+      {intent === "rental" ? (
+        <section className="grid gap-3 rounded-2xl border border-[#0b1f3a]/10 bg-white p-4">
+          <div>
+            <h3 className="text-sm font-semibold text-[#0b1f3a]">Conditions de location</h3>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">
+              Location sans chauffeur. Le conducteur doit avoir au moins 21 ans et un permis obtenu depuis 12 mois. La caution dépend du véhicule.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#0b1f3a] px-4 text-sm font-semibold text-white sm:w-fit"
+            onClick={() => setContractOpen(true)}
+          >
+            <FileText className="size-4 text-[#e86a17]" />
+            Consulter le contrat de location
+          </button>
+          <label className="flex items-start gap-3 text-sm leading-6 text-foreground">
+            <input
+              type="checkbox"
+              className="mt-1 size-4 accent-[#e86a17]"
+              checked={contractAccepted}
+              onChange={(event) => {
+                setContractAccepted(event.target.checked);
+                setLocalError(null);
+              }}
+            />
+            <span>J&apos;ai lu et j&apos;accepte les conditions du contrat de location</span>
+          </label>
+          {state.fieldErrors?.contractAccepted ? (
+            <p className="text-sm text-destructive">{state.fieldErrors.contractAccepted}</p>
+          ) : null}
+        </section>
+      ) : null}
+      <RentalContractDialog open={contractOpen} vehicleName={vehicleName} onOpenChange={setContractOpen} />
       {localError ? <p className="text-sm text-destructive">{localError}</p> : null}
       {state.message ? (
         <p role="status" className={state.status === "success" ? "text-sm text-primary" : "text-sm text-destructive"}>
@@ -154,12 +200,20 @@ export function VehicleRequestForm({
           <Button type="button" variant="outline" onClick={() => setReviewing(false)}>
             Modifier
           </Button>
-          <Button type="submit" variant="action" disabled={pending}>
+          <Button type="submit" variant="action" disabled={pending || rentalBlocked}>
             {pending ? "Envoi…" : "Envoyer ma demande"}
           </Button>
         </div>
       ) : (
-        <Button type="submit" variant="action" disabled={pending} className="w-full sm:w-fit">
+        <Button
+          type="submit"
+          variant="action"
+          disabled={pending || rentalBlocked}
+          className={cn(
+            "h-12 w-full rounded-2xl text-base font-semibold shadow-md",
+            intent === "rental" && "bg-emerald-700 hover:bg-emerald-800 focus-visible:ring-emerald-700/40",
+          )}
+        >
           {pending ? "Envoi…" : intent === "rental" ? "Vérifier ma demande" : "Demander l'achat"}
         </Button>
       )}
@@ -175,6 +229,47 @@ type RentalDraft = {
   phone: string;
   message: string;
 };
+
+function OfferChoice({
+  label,
+  value,
+  selected,
+  onSelect,
+}: {
+  label: string;
+  value: "rental" | "sale";
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const rental = value === "rental";
+  const Icon = rental ? CalendarRange : ShoppingBag;
+
+  return (
+    <label
+      className={cn(
+        "flex h-16 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border text-sm font-semibold transition-all focus-within:ring-3",
+        rental
+          ? selected
+            ? "border-emerald-700 bg-emerald-700 text-white shadow-[0_12px_24px_-12px_rgba(4,120,87,0.85)] focus-within:ring-emerald-700/30"
+            : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-500 focus-within:ring-emerald-700/20"
+          : selected
+            ? "border-[#e86a17] bg-[#e86a17] text-white shadow-[0_12px_24px_-12px_rgba(232,106,23,0.85)] focus-within:ring-[#e86a17]/30"
+            : "border-orange-200 bg-orange-50 text-orange-800 hover:border-[#e86a17] focus-within:ring-[#e86a17]/20",
+      )}
+    >
+      <input
+        type="radio"
+        name="intent"
+        value={value}
+        checked={selected}
+        className="sr-only"
+        onChange={onSelect}
+      />
+      <Icon className="size-4" />
+      {label}
+    </label>
+  );
+}
 
 function rentalProblem(draft: RentalDraft) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.startDate)) {

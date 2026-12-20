@@ -431,6 +431,8 @@ export type AdminReservationDetail = {
   customer: string;
   email: string;
   phone: string;
+  contractVersion: string | null;
+  contractAcceptedAt: string | null;
 };
 
 export async function getAdminReservation(id: string): Promise<
@@ -481,7 +483,168 @@ export async function getAdminReservation(id: string): Promise<
       customer: customer.data.full_name,
       email: customer.data.email,
       phone: customer.data.phone,
+      ...(await rentalContractAcceptance(supabase, data.id)),
     },
+  };
+}
+
+export async function getRecordedRentalContract(id: string): Promise<
+  | {
+      ok: true;
+      reservation: {
+        id: string;
+        customer: string;
+        email: string;
+        phone: string;
+        vehicle: string;
+        startDate: string;
+        endDate: string;
+        dailyPrice: number | null;
+        acceptedAt: string;
+        version: string;
+      };
+    }
+  | { ok: false; status: "missing" | "unavailable" | "unaccepted" | "not_ready" }
+> {
+  if (!isUuid(id)) {
+    return { ok: false, status: "missing" };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const rental = await supabase
+    .from("rental_requests")
+    .select("id, vehicle_id, customer_id, start_date, end_date, contract_version, contract_accepted_at")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (rental.error) {
+    const missingColumn = /contract_version|contract_accepted_at|schema cache/i.test(rental.error.message);
+    return { ok: false, status: missingColumn ? "not_ready" : "unavailable" };
+  }
+
+  if (!rental.data) {
+    return { ok: false, status: "missing" };
+  }
+
+  if (!rental.data.contract_accepted_at || !rental.data.contract_version) {
+    return { ok: false, status: "unaccepted" };
+  }
+
+  const [vehicle, customer] = await Promise.all([
+    supabase
+      .from("vehicles")
+      .select("brand, model, year, rental_price_per_day")
+      .eq("id", rental.data.vehicle_id)
+      .maybeSingle(),
+    supabase.from("customers").select("full_name, email, phone").eq("id", rental.data.customer_id).maybeSingle(),
+  ]);
+
+  if (vehicle.error || customer.error || !vehicle.data || !customer.data) {
+    return { ok: false, status: "unavailable" };
+  }
+
+  return {
+    ok: true,
+    reservation: {
+      id: rental.data.id,
+      customer: customer.data.full_name,
+      email: customer.data.email,
+      phone: customer.data.phone,
+      vehicle: `${vehicle.data.brand} ${vehicle.data.model} · ${vehicle.data.year}`,
+      startDate: rental.data.start_date,
+      endDate: rental.data.end_date,
+      dailyPrice: vehicle.data.rental_price_per_day,
+      acceptedAt: rental.data.contract_accepted_at,
+      version: rental.data.contract_version,
+    },
+  };
+}
+
+export async function getRentalContractDossier(id: string): Promise<
+  | {
+      ok: true;
+      dossier: {
+        id: string;
+        customer: string;
+        email: string;
+        phone: string;
+        vehicle: string;
+        startDate: string;
+        endDate: string;
+        dailyPrice: number | null;
+        acceptedAt: string;
+        version: string;
+      };
+    }
+  | { ok: false; status: "missing" | "unavailable" | "unaccepted" | "not_ready" }
+> {
+  if (!isUuid(id)) {
+    return { ok: false, status: "missing" };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const rental = await supabase
+    .from("rental_requests")
+    .select("id, vehicle_id, customer_id, start_date, end_date, contract_version, contract_accepted_at")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (rental.error) {
+    const missingColumn = /contract_version|contract_accepted_at|42703/i.test(rental.error.message);
+    return { ok: false, status: missingColumn ? "not_ready" : "unavailable" };
+  }
+
+  if (!rental.data) {
+    return { ok: false, status: "missing" };
+  }
+
+  if (!rental.data.contract_accepted_at || !rental.data.contract_version) {
+    return { ok: false, status: "unaccepted" };
+  }
+
+  const [vehicle, customer] = await Promise.all([
+    supabase.from("vehicles").select("brand, model, year, rental_price_per_day").eq("id", rental.data.vehicle_id).maybeSingle(),
+    supabase.from("customers").select("full_name, email, phone").eq("id", rental.data.customer_id).maybeSingle(),
+  ]);
+
+  if (vehicle.error || customer.error || !customer.data || !vehicle.data) {
+    return { ok: false, status: "unavailable" };
+  }
+
+  return {
+    ok: true,
+    dossier: {
+      id: rental.data.id,
+      customer: customer.data.full_name,
+      email: customer.data.email,
+      phone: customer.data.phone,
+      vehicle: `${vehicle.data.brand} ${vehicle.data.model} ${vehicle.data.year}`,
+      startDate: rental.data.start_date,
+      endDate: rental.data.end_date,
+      dailyPrice: vehicle.data.rental_price_per_day,
+      acceptedAt: rental.data.contract_accepted_at,
+      version: rental.data.contract_version,
+    },
+  };
+}
+
+async function rentalContractAcceptance(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  id: string,
+) {
+  const acceptance = await supabase
+    .from("rental_requests")
+    .select("contract_version, contract_accepted_at")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (acceptance.error || !acceptance.data) {
+    return { contractVersion: null, contractAcceptedAt: null };
+  }
+
+  return {
+    contractVersion: acceptance.data.contract_version,
+    contractAcceptedAt: acceptance.data.contract_accepted_at,
   };
 }
 

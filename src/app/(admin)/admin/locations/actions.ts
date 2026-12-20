@@ -165,6 +165,47 @@ export async function setRentalStatus(formData: FormData) {
   redirect(withNotice(destination, availability === "failed" ? "availability" : "saved"));
 }
 
+export async function deleteRental(formData: FormData) {
+  const id = String(formData.get("id") ?? "");
+  const access = await requireStaff("reservations");
+  const destination = safeReturn(String(formData.get("returnTo") ?? ""), id);
+
+  if (!access.ok || !isUuid(id)) {
+    redirect(withNotice(destination, "forbidden"));
+  }
+
+  const { data: current, error: readError } = await access.supabase
+    .from("rental_requests")
+    .select("id, vehicle_id, status")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (readError || !current) {
+    redirect(withNotice(destination, "failed"));
+  }
+
+  const { data: removed, error } = await access.supabase
+    .from("rental_requests")
+    .delete()
+    .eq("id", current.id)
+    .select("id");
+
+  if (error || !removed || removed.length === 0) {
+    redirect(withNotice(destination, "failed"));
+  }
+
+  const availability =
+    current.status === "confirmed" || current.status === "in_progress"
+      ? await syncVehicleAvailability(access.supabase, current.vehicle_id, "cancelled")
+      : "unchanged";
+
+  revalidateAdmin("/admin/locations");
+  revalidateAdmin("/admin/reservations");
+  revalidateAdmin("/admin/paiements");
+  revalidateVehicles(current.vehicle_id);
+  redirect(withNotice(destination, availability === "failed" ? "availability" : "rental-deleted"));
+}
+
 function safeReturn(value: string, id: string) {
   const [path, search = ""] = value.split("?");
   const normalized = path === "/admin/locations" ? "/admin/reservations" : path;

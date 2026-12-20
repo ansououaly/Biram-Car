@@ -144,6 +144,8 @@ export type RentalRequest = {
   end_date: string;
   status: RentalStatus;
   message: string | null;
+  contract_version: string | null;
+  contract_accepted_at: string | null;
   created_at: string;
   updated_at: string;
 };

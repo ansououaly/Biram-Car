@@ -76,6 +76,8 @@ export type RentalRequestInsert = {
   end_date: string;
   status?: RentalRequest["status"];
   message?: string | null;
+  contract_version?: string | null;
+  contract_accepted_at?: string | null;
   created_at?: string;
   updated_at?: string;
 };
@@ -195,6 +197,8 @@ export type Database = {
           p_message: string;
           p_start_date: string | null;
           p_end_date: string | null;
+          p_contract_accepted?: boolean;
+          p_contract_version?: string | null;
         };
         Returns: string;
       };

@@ -19,7 +19,7 @@ import {
 } from "@/lib/admin/queries";
 import { formatDate } from "@/lib/format";
 import { RENTAL_STATUSES, type RentalStatus } from "@/types/domain";
-import { setRentalStatus, startDueRentals } from "@/app/(admin)/admin/locations/actions";
+import { deleteRental, setRentalStatus, startDueRentals } from "@/app/(admin)/admin/locations/actions";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -141,7 +141,13 @@ async function ReservationBoard({ searchParams }: { searchParams: SearchParams }
           {table.ok && table.rows.length > 0 ? (
             <>
               <ListNote shown={table.rows.length} total={table.total} />
-              <ReservationTable rows={table.rows} actions={RENTAL_ACTIONS} action={setRentalStatus} returnTo={tableHref} />
+              <ReservationTable
+                rows={table.rows}
+                actions={RENTAL_ACTIONS}
+                action={setRentalStatus}
+                deleteAction={deleteRental}
+                returnTo={tableHref}
+              />
             </>
           ) : null}
         </>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ConfirmForm } from "@/components/admin/confirm-form";
 import { surfaceClass } from "@/components/admin/controls";
 import { StatusActions } from "@/components/admin/status-actions";
 import { formatDate } from "@/lib/format";
@@ -28,11 +29,13 @@ export function ReservationTable({
   rows,
   actions,
   action,
+  deleteAction,
   returnTo,
 }: {
   rows: AdminRentalRow[];
   actions: Record<RentalStatus, { value: string; label: string }[]>;
   action: (formData: FormData) => Promise<void>;
+  deleteAction: (formData: FormData) => Promise<void>;
   returnTo: string;
 }) {
   return (
@@ -68,13 +71,28 @@ export function ReservationTable({
                   </span>
                 </td>
                 <td className="border-t border-border px-5 py-4">
-                  <StatusActions
-                    action={action}
-                    id={row.id}
-                    options={actions[row.status]}
-                    returnTo={returnTo}
-                    buttonClassName="h-8 rounded-full border border-border bg-background px-3 text-xs font-semibold text-primary hover:bg-muted"
-                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusActions
+                      action={action}
+                      id={row.id}
+                      options={actions[row.status]}
+                      returnTo={returnTo}
+                      buttonClassName="h-8 rounded-full border border-border bg-background px-3 text-xs font-semibold text-primary hover:bg-muted"
+                    />
+                    <ConfirmForm
+                      action={deleteAction}
+                      message={`Supprimer la réservation de ${row.customer} pour ${row.vehicle} ? Les paiements liés resteront enregistrés.`}
+                    >
+                      <input type="hidden" name="id" value={row.id} />
+                      <input type="hidden" name="returnTo" value={returnTo} />
+                      <button
+                        type="submit"
+                        className="h-8 rounded-full border border-[#b42318]/25 bg-[#b42318]/10 px-3 text-xs font-semibold text-[#b42318] hover:bg-[#b42318]/15"
+                      >
+                        Supprimer
+                      </button>
+                    </ConfirmForm>
+                  </div>
                 </td>
               </tr>
             ))}
